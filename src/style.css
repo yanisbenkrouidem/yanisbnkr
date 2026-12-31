@@ -1,0 +1,87 @@
+/* Même écriture et mêmes mesures que Nihel et Kaizen. */
+@font-face {
+  font-family: "Hand";
+  src: url("/fonts/hand.otf") format("opentype");
+  font-display: swap;
+}
+:root {
+  --cream: #fff1e2;
+  --night: #030308;
+  --text: 1rem;
+  --top: env(safe-area-inset-top, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --quart: cubic-bezier(0.165, 0.84, 0.44, 1);
+  color-scheme: dark;
+}
+@media (min-width: 1050px) {
+  :root { --text: 1.25rem; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--night); overflow: hidden; overscroll-behavior: none; }
+#app {
+  position: relative;
+  height: 100svh;
+  overflow: hidden;
+  color: var(--cream);
+  font: 400 var(--text)/1.2 "Hand", cursive;
+  text-transform: uppercase;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  touch-action: none;
+}
+[hidden] { display: none !important; }
+.world { position: absolute; inset: 0; }
+.world canvas { display: block; width: 100%; height: 100%; }
+.filters { position: absolute; width: 0; height: 0; }
+
+/* Le tremblement du trait : même déclaration que Kaizen. */
+@keyframes boil {
+  0% { filter: url(#boil-0); }
+  25% { filter: url(#boil-1); }
+  50% { filter: url(#boil-2); }
+  75% { filter: url(#boil-3); }
+  100% { filter: url(#boil-4); }
+}
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; translate: 0 12px; } }
+.boil { display: inline-block; animation: boil 1s linear infinite; }
+
+#app button, #app a { border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; text-decoration: none; cursor: pointer; }
+#app :is(button, a):focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 10px; }
+#app.pointing { cursor: pointer; }
+
+/* Le son : trois traits tremblants qui dansent, comme sur Nihel ; coupé, un gribouillis les barre. */
+.sound { position: absolute; z-index: 3; left: 0.5rem; top: calc(0.5rem + var(--top)); width: 4rem; height: 4rem; padding: 1.25rem; animation: fade 1s backwards; filter: drop-shadow(0 0 6px #0009); transition: opacity 0.25s ease-out; }
+.sound:hover { opacity: 0.75; }
+.sound svg { display: block; width: 1.5rem; overflow: visible; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+.sound-bars path { transform-box: fill-box; transform-origin: 50% 100%; animation: level 1s step-end infinite; }
+.sound-bars path:nth-child(2) { animation-delay: -0.5s; }
+.sound-bars path:nth-child(3) { animation-delay: -0.25s; }
+.sound.off .sound-bars path { animation-play-state: paused; opacity: 0.6; }
+.sound .sound-off { stroke: #ff5a4a; stroke-width: 2.4; stroke-dasharray: 1 2; stroke-dashoffset: 1.02; transition: stroke-dashoffset 0.75s var(--quart); }
+.sound.off .sound-off { stroke-dashoffset: 0; }
+@keyframes level { 0% { transform: scaleY(0.4); } 25% { transform: scaleY(0.7); } 50% { transform: scaleY(1); } 75% { transform: scaleY(0.7); } }
+
+/* Les liens pour les lecteurs d'écran : invisibles, mais là. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sr-only a:focus { position: fixed; left: 1rem; bottom: 1rem; width: auto; height: auto; clip-path: none; }
+
+@media (max-width: 760px) {
+  :root { --text: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boil, .sound-bars path { animation: none !important; }
+}
+
+/* Les cris de joie, écrits en bas au milieu. */
+.subtitle { position: absolute; left: 0; right: 0; bottom: calc(9% + var(--bottom)); z-index: 2; margin: 0; text-align: center; font-size: 1.6em; letter-spacing: 0.04em; pointer-events: none; text-shadow: 0 0 14px #000c, 0 2px 4px #0009; }
+.subtitle.show { animation: boil 1s linear infinite, cry 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+@keyframes cry { from { opacity: 0; scale: 0.6; translate: 0 14px; } }
+
+
+/* Une vague de lumière quand le son se réveille. */
+.sound::before { content: ""; position: absolute; left: 50%; top: 50%; width: 2.6rem; height: 2.6rem; margin: -1.3rem 0 0 -1.3rem; border: 2px solid #fff1e2; border-radius: 50%; opacity: 0; pointer-events: none; }
+.sound.awake::before { animation: wake 1s ease-out; }
+@keyframes wake { from { opacity: 0.9; scale: 0.6; border-width: 4px; } to { opacity: 0; scale: 2.6; border-width: 1px; } }

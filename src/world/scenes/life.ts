@@ -1,0 +1,861 @@
+import { Color, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3, Vector4, type PerspectiveCamera } from "three";
+import { canvasPlane, canvasTexture, dab, fill, inside, line } from "../art";
+import { PAINT, type Uniforms } from "../paint";
+import { clamp, damp, type Scene } from "../scene";
+import { fx, riverArt } from "./riverArt";
+
+/**
+ * La rivière vivante. Les six logos flottent sur l'eau, notre poisson doré saute de l'un à l'autre,
+ * et tout autour la journée passe : le soleil se couche derrière les collines, la lune se lève,
+ * les canards traversent, la grenouille coasse, le héron pêche, il pleut, il vente, les étoiles filent.
+ */
+
+type Plane = ReturnType<typeof canvasPlane>;
+const uniformsOf = (p: Plane) => (p.mesh.material as ShaderMaterial).uniforms;
+const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+const strike = (amount: number) => dispatchEvent(new CustomEvent("strike", { detail: amount }));
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** La journée : une palette par moment, et combien il fait nuit. Un moment dure SEG secondes. */
+const SEG = 8;
+const DAY = [
+  { palette: 4, night: 0.35 }, // l'aube rouge
+  { palette: 14, night: 0 }, // le matin
+  { palette: 15, night: 0 }, // le plein jour
+  { palette: 15, night: 0 },
+  { palette: 12, night: 0 }, // la lumière dorée
+  { palette: 0, night: 0.05 }, // le couchant
+  { palette: 1, night: 0.2 },
+  { palette: 8, night: 0.55 }, // le crépuscule violet
+  { palette: 10, night: 0.9 }, // la nuit bleue
+  { palette: 2, night: 1 }, // minuit
+  { palette: 11, night: 0.9 },
+  { palette: 5, night: 0.5 }, // avant l'aube
+];
+/** On arrive dans la lumière dorée : le couchant et la nuit suivent vite. */
+const ARRIVAL = 4;
+
+const BRAND = [
+  ["#feda75", "#fa7e1e", "#d62976", "#962fbf", "#4f5bd5"],
+  ["#25f4ee", "#fe2c55", "#ffffff"],
+  ["#ff1a1a", "#ff5a2a", "#ffd0a0"],
+  ["#ffffff", "#d8d8d8", "#9a9a9a"],
+  ["#5865f2", "#ffffff", "#eb459e"],
+  ["#4687ff", "#ffffff", "#9cc8ff"],
+];
+
+/** Les toiles propres à la scène de vie, peintes une fois. */
+let painted: ReturnType<typeof paintLife> | null = null;
+function paintLife() {
+  return {
+    willow: canvasTexture(1024, 1024, 701, (b) => {
+      const { ctx } = b;
+      line(b, [[520, 1024], [505, 760], [530, 520], [500, 380]], 60, "#140c08", "#3a2618");
+      line(b, [[515, 600], [380, 470], [300, 420]], 26, "#140c08", "#3a2618");
+      line(b, [[525, 560], [660, 450], [760, 420]], 26, "#140c08", "#3a2618");
+      for (let i = 0; i < 34; i++) dab(b, 220 + b.r() * 600, 220 + b.r() * 220, 70 + b.r() * 70, 50 + b.r() * 50, "#0c1a0e", "#2a4a22");
+      const greens = ["#0e1e10", "#1a3418", "#28482a", "#3a5a2a", "#4a6a30"];
+      for (let i = 0; i < 260; i++) {
+        const a = Math.PI * (0.1 + b.r() * 0.8);
+        const x = 512 - Math.cos(a) * (180 + b.r() * 250);
+        const y = 400 - Math.sin(a) * (120 + b.r() * 160);
+        const len = 260 + b.r() * 480;
+        ctx.strokeStyle = greens[Math.floor(b.r() * greens.length)];
+        ctx.lineWidth = 2 + b.r() * 5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + (x - 512) * 0.25, y + len * 0.4, x + (x - 512) * 0.15 + (b.r() - 0.5) * 30, y + len);
+        ctx.stroke();
+      }
+    }),
+    trees: canvasTexture(2048, 512, 702, (b) => {
+      // Une lisière d'arbres : troncs fins, feuillages faits de petites touches.
+      for (let i = 0; i < 46; i++) {
+        const x = b.r() * 2048;
+        const h = 200 + b.r() * 280;
+        line(b, [[x, 512], [x + (b.r() - 0.5) * 16, 512 - h * 0.55]], 8, "#0a0806", "#1e1610");
+        const w = 40 + b.r() * 50;
+        for (let k = 0; k < 16; k++) dab(b, x + (b.r() - 0.5) * w * 2, 512 - h + b.r() * h * 0.55, 14 + b.r() * 18, 12 + b.r() * 14, "#0c160e", "#2a4422");
+      }
+    }),
+    cloud: canvasTexture(512, 256, 703, (b) => {
+      for (let i = 0; i < 14; i++) dab(b, 110 + b.r() * 290, 120 + b.r() * 60, 50 + b.r() * 60, 34 + b.r() * 34, "#c8c4c8", "#ffffff", { light: [0.4, 1] });
+      fill(b, 80, 170, 350, 40, "#b8b4bc", "#e8e4e8", { angle: 0 });
+    }),
+    duck: canvasTexture(256, 192, 704, (b) => {
+      const body = new Path2D();
+      body.ellipse(120, 130, 90, 42, 0, 0, Math.PI * 2);
+      inside(b, body, () => {
+        fill(b, 20, 80, 200, 100, "#4a3020", "#8a6040", { angle: 0.1 });
+        fill(b, 30, 140, 180, 40, "#c8b898", "#e8dcc0", { angle: 0, light: [0.5, 1] });
+      });
+      line(b, [[60, 110], [130, 102], [170, 112]], 12, "#1a2a4a", "#3a5a9a");
+      dab(b, 196, 76, 32, 28, "#0a3a1a", "#1a6a34");
+      line(b, [[184, 100], [196, 104]], 8, "#e8e8e0", "#ffffff");
+      fill(b, 220, 76, 30, 14, "#d88a10", "#ffb030", { angle: 0 });
+      dab(b, 204, 70, 4, 4, "#000000", "#202020");
+    }),
+    frog: canvasTexture(256, 192, 705, (b) => {
+      dab(b, 120, 120, 70, 44, "#1a4a14", "#4a8a2a");
+      dab(b, 120, 140, 54, 22, "#8aa84a", "#c8d88a", { light: [0.5, 1] });
+      line(b, [[70, 150], [40, 170], [70, 180]], 16, "#1a4a14", "#3a7a24");
+      line(b, [[170, 150], [200, 170], [172, 180]], 16, "#1a4a14", "#3a7a24");
+      for (const x of [94, 146]) {
+        dab(b, x, 84, 18, 18, "#1a4a14", "#4a8a2a");
+        dab(b, x, 82, 10, 10, "#e8d040", "#fff080");
+        dab(b, x, 82, 4, 6, "#000000", "#101010");
+      }
+    }),
+    throat: canvasTexture(64, 64, 706, (b) => dab(b, 32, 32, 28, 22, "#c8d88a", "#f0f4c0")),
+    pad: canvasTexture(512, 192, 707, (b) => {
+      const p = new Path2D("M256 96 L470 70 C500 110 440 160 256 168 C80 164 10 120 40 80 C90 40 220 36 256 60 Z");
+      inside(b, p, () => fill(b, 0, 30, 512, 150, "#0e3a1a", "#3a7a34", { angle: 0.2 }));
+    }),
+    heron: canvasTexture(256, 512, 708, (b) => {
+      line(b, [[120, 512], [124, 330]], 6, "#2a2420", "#4a3a30");
+      line(b, [[140, 512], [138, 330]], 6, "#2a2420", "#4a3a30");
+      const body = new Path2D();
+      body.ellipse(130, 290, 70, 46, -0.3, 0, Math.PI * 2);
+      inside(b, body, () => fill(b, 50, 230, 170, 110, "#6a7480", "#b8c0c8", { angle: -0.3 }));
+      line(b, [[170, 260], [190, 200], [160, 150], [175, 100]], 14, "#a8b0b8", "#e0e4e8");
+      dab(b, 180, 92, 20, 16, "#c8ccd0", "#f0f2f4");
+      line(b, [[196, 94], [250, 104]], 7, "#c89820", "#f0c040");
+      line(b, [[170, 84], [130, 74]], 4, "#101010", "#303030");
+    }),
+    dragonfly: canvasTexture(128, 64, 709, (b) => {
+      dab(b, 50, 22, 26, 10, "#c8e8ff", "#ffffff", { light: [0.6, 1] });
+      dab(b, 78, 22, 26, 10, "#c8e8ff", "#ffffff", { light: [0.6, 1] });
+      line(b, [[20, 34], [110, 34]], 7, "#0a4a8a", "#2aa0e0");
+      dab(b, 112, 34, 7, 7, "#0a3a6a", "#2a80c0");
+    }),
+    rainbow: canvasTexture(1024, 512, 710, ({ ctx }) => {
+      const colors = ["#ff4a4a", "#ff9a3a", "#ffe04a", "#5ad05a", "#4aa0ff", "#8a5aff"];
+      ctx.filter = "blur(6px)";
+      colors.forEach((c, i) => {
+        ctx.strokeStyle = c;
+        ctx.lineWidth = 16;
+        ctx.beginPath();
+        ctx.arc(512, 512, 470 - i * 15, Math.PI, 0);
+        ctx.stroke();
+      });
+    }),
+    leaf: canvasTexture(64, 32, 711, (b) => dab(b, 32, 16, 24, 9, "#3a5a1a", "#8aaa3a")),
+  };
+}
+
+export function life(uniforms: Uniforms): Scene {
+  const art = riverArt();
+  const own = (painted ??= paintLife());
+  const group = new Group();
+  /** Tout ce qui doit s'assombrir la nuit. */
+  const dimmed: { p: Plane; depth: number }[] = [];
+  const dim = (p: Plane, depth = 1) => {
+    dimmed.push({ p, depth });
+    return p;
+  };
+
+  // L'eau : le ciel s'y reflète, le courant la peigne, les ronds s'y étalent.
+  const ripples = Array.from({ length: 18 }, () => new Vector4(0, 0, -99, 0));
+  let nextRipple = 0;
+  const fish = { value: new Vector4(0, 0, 1, 1) };
+  const ripple = (x: number, z: number, size: number) => {
+    ripples[nextRipple].set(x, z, uniforms.uTime.value as number, size);
+    nextRipple = (nextRipple + 1) % ripples.length;
+  };
+  const water = new Mesh(
+    new PlaneGeometry(110, 50).rotateX(-Math.PI / 2),
+    new ShaderMaterial({
+      uniforms: { ...uniforms, uRip: { value: ripples }, uFish: fish },
+      vertexShader: /* glsl */ `
+        varying vec3 vW; varying float vDist;
+        void main() {
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vW = w.xyz;
+          vec4 mv = viewMatrix * w;
+          vDist = -mv.z;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        ${PAINT}
+        uniform vec4 uRip[18]; uniform vec4 uFish;
+        varying vec3 vW; varying float vDist;
+        void main() {
+          float far = smoothstep(4.0, 30.0, vDist);
+          vec3 deep = mix(uGround, uMiddle, 0.3);
+          vec3 c = mix(deep, mix(uMiddle, uTop, 0.25) * 0.85, far);
+          vec2 q = vec2(vW.x * 0.3 - uTime * 0.5, vW.z * 2.6);
+          float s = fbm(q + fbm(q * 0.6) * 1.5);
+          float streak = smoothstep(0.52, 0.8, fbm(vec2(vW.x * 0.1 - uTime * 0.3, vW.z * 5.0 + s * 2.0)));
+          c = mix(c, c * 0.7, smoothstep(0.4, 0.2, s) * 0.6);
+          float ring = 0.0;
+          for (int i = 0; i < 18; i++) {
+            vec4 r = uRip[i];
+            float age = uTime - r.z;
+            if (age < 0.0 || age > 3.5) continue;
+            float d = length((vW.xz - r.xy) * vec2(1.0, 1.4));
+            float front = age * 2.0 * r.w;
+            ring += smoothstep(0.09, 0.0, abs(d - front)) * exp(-age * 1.2) * r.w;
+            ring += smoothstep(0.07, 0.0, abs(d - front * 0.55)) * exp(-age * 1.5) * r.w * 0.6;
+          }
+          float path = exp(-abs(vW.x) * 0.22) * far;
+          float glint = step(0.8 - path * 0.3, noise(vec2(vW.x * 2.5 - uTime * 0.7, vW.z * 10.0)));
+          c += uCloud * (streak * 0.16 + glint * path * 0.45 + min(ring, 1.2) * 0.5) * (0.85 + uBeat * 0.35);
+          vec2 p = vW.xz - uFish.xy;
+          p.x *= uFish.z;
+          float body = smoothstep(1.0, 0.5, length(vec2(p.x / 1.05, p.y / 0.6)));
+          float tail = step(-1.35, p.x) * step(p.x, -0.65) * smoothstep(0.04, 0.0, abs(p.y) - (-p.x - 0.65) * 0.55);
+          c = mix(c, mix(c * 0.35, vec3(1.0, 0.6, 0.2) * 0.8, 0.55 + uBeat * 0.2), max(body, tail) * uFish.w * 0.85);
+          c = mix(c, wash(LEVEL), smoothstep(24.0, 48.0, vDist));
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    }),
+  );
+  water.position.z = -12;
+  group.add(water);
+
+  // Le ciel : soleil, lune, nuages, arc-en-ciel.
+  const sun = canvasPlane(uniforms, art.orb, 18, 18, { light: true, color: "#ffb070" });
+  const moon = canvasPlane(uniforms, art.orb, 11, 11, { light: true, color: "#dfe8ff" });
+  const rainbow = canvasPlane(uniforms, own.rainbow, 90, 45, { light: true, anchor: 0 });
+  rainbow.mesh.position.set(8, -4, -60);
+  rainbow.uAlpha.value = 0;
+  group.add(sun.mesh, moon.mesh, rainbow.mesh);
+  const clouds = Array.from({ length: 6 }, (_, i) => {
+    const c = dim(canvasPlane(uniforms, own.cloud, rand(12, 20), rand(5, 8), { fog: [80, 200] }), 0.8);
+    c.mesh.position.set(-50 + i * 19 + rand(-4, 4), rand(13, 22), rand(-62, -52));
+    c.uAlpha.value = 0.75;
+    group.add(c.mesh);
+    return c;
+  });
+
+  // Le paysage, du plus loin au plus près.
+  const hills = canvasPlane(uniforms, art.hills, 170, 16, { anchor: 0, fog: [20, 70] });
+  hills.mesh.position.set(0, -1, -48);
+  const trees = dim(canvasPlane(uniforms, own.trees, 90, 5.5, { anchor: 0, fog: [14, 45], sway: 0.05 }));
+  trees.mesh.position.set(0, -0.6, -17);
+  const bank = dim(canvasPlane(uniforms, art.bank, 80, 4.2, { anchor: 0, fog: [12, 40], sway: 0.06 }));
+  bank.mesh.position.set(0, -0.5, -14);
+  const reeds = dim(canvasPlane(uniforms, art.reeds, 70, 3.4, { anchor: 0, fog: [10, 36], sway: 0.18 }));
+  reeds.mesh.position.set(3, -0.2, -10.5);
+  const willows = [0, 1].map(() => dim(canvasPlane(uniforms, own.willow, 11, 11, { anchor: 0, sway: 0.35 })));
+  const near = dim(canvasPlane(uniforms, art.near, 34, 1.05, { anchor: 0, sway: 0.08 }));
+  group.add(hills.mesh, trees.mesh, bank.mesh, reeds.mesh, near.mesh, ...willows.map((w) => w.mesh));
+  const swaying = [trees, bank, reeds, near, ...willows].map((p) => ({ p, base: uniformsOf(p).uSway.value as number }));
+
+  // Les nénuphars et la grenouille.
+  const pads = [0, 1, 2].map(() => dim(canvasPlane(uniforms, own.pad, 1.6, 0.6, { anchor: 0.3 })));
+  const frog = dim(canvasPlane(uniforms, own.frog, 1, 0.75, { anchor: 0 }));
+  const throat = dim(canvasPlane(uniforms, own.throat, 0.3, 0.26));
+  group.add(...pads.map((p) => p.mesh), frog.mesh, throat.mesh);
+
+  // Le héron, les canards, les libellules.
+  const heron = dim(canvasPlane(uniforms, own.heron, 1.5, 3, { anchor: 0 }));
+  const ducks = [1, 0.6, 0.55, 0.5].map(() => dim(canvasPlane(uniforms, own.duck, 1.1, 0.82, { anchor: 0.3 })));
+  const flies = [0, 1].map(() => canvasPlane(uniforms, own.dragonfly, 0.5, 0.25));
+  group.add(heron.mesh, ...ducks.map((d) => d.mesh), ...flies.map((f) => f.mesh));
+  ducks.forEach((d, i) => d.mesh.scale.setScalar(i ? 0.55 : 1));
+
+  // Notre poisson et ses cousins qui sautillent.
+  const ours = canvasPlane(uniforms, art.ours, 2.1, 1.05);
+  ours.mesh.visible = false;
+  group.add(ours.mesh);
+  const hops = Array.from({ length: 6 }, (_, i) => {
+    const p = canvasPlane(uniforms, art.little, 0.9, 0.45, { fog: [14, 40] });
+    p.mesh.visible = false;
+    group.add(p.mesh);
+    return { p, t: -1, x0: 0, x1: 0, z: 0, h: 1, wait: 0.5 + i * 0.8 };
+  });
+
+  // Les particules : gouttes, étincelles, lucioles, pollen.
+  const sparks = Array.from({ length: 180 }, () => {
+    const p = canvasPlane(uniforms, art.drop, 0.2, 0.2, { light: true, color: "#ffffff" });
+    p.mesh.visible = false;
+    group.add(p.mesh);
+    return { p, v: new Vector3(), life: 0, decay: 1, grav: 9.8, drag: 0, size: 1, flicker: 0 };
+  });
+  let nextSpark = 0;
+  type Emit = { life?: number; decay?: number; grav?: number; drag?: number; size?: number; flicker?: number; color?: string };
+  const emit = (x: number, y: number, z: number, vx: number, vy: number, vz: number, o: Emit = {}) => {
+    const s = sparks[nextSpark];
+    nextSpark = (nextSpark + 1) % sparks.length;
+    s.p.mesh.position.set(x, y, z);
+    s.v.set(vx, vy, vz);
+    s.life = o.life ?? 1;
+    s.decay = o.decay ?? 1.2;
+    s.grav = o.grav ?? 9.8;
+    s.drag = o.drag ?? 0;
+    s.size = o.size ?? 1;
+    s.flicker = o.flicker ?? 0;
+    (uniformsOf(s.p).uColor.value as Color).set(o.color ?? "#e8f4ff");
+  };
+  const splash = (x: number, z: number, n: number, power: number) => {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.6 + Math.random() * 1.4;
+      emit(x + Math.cos(a) * 0.2, 0.05, z + Math.sin(a) * 0.15, Math.cos(a) * r, (1.6 + Math.random() * 2.4) * power, Math.sin(a) * r * 0.5, { size: 0.6 + Math.random() });
+    }
+  };
+  const burst = (x: number, y: number, z: number, colors: string[], n: number, speed: number) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.3;
+      const v = speed * (0.55 + Math.random() * 0.6);
+      emit(x, y, z + 0.1, Math.cos(a) * v, Math.sin(a) * v, (Math.random() - 0.5), { color: pick(colors), grav: 2.5, drag: 1.6, decay: 0.8, size: 0.7 + Math.random() * 1.2, flicker: 1 });
+    }
+  };
+
+  // La pluie.
+  const rain = Array.from({ length: 110 }, () => {
+    const p = canvasPlane(uniforms, art.streak, 0.9, 0.05, { light: true, color: "#cfe0ff" });
+    p.mesh.rotation.z = -Math.PI / 2 - 0.12;
+    p.mesh.visible = false;
+    group.add(p.mesh);
+    return p;
+  });
+
+  // Les feuilles qui tombent du saule.
+  const leaves = Array.from({ length: 10 }, () => {
+    const p = dim(canvasPlane(uniforms, own.leaf, 0.22, 0.11));
+    p.mesh.visible = false;
+    group.add(p.mesh);
+    return { p, v: new Vector3(), life: 0, floating: false, spin: rand(-3, 3) };
+  });
+
+  // Les oiseaux le jour, les chauves-souris la nuit.
+  const birds = Array.from({ length: 12 }, () => {
+    const p = dim(canvasPlane(uniforms, art.bird, 0.6, 0.3, { color: "#1a1018", fog: [40, 120] }), 0.3);
+    p.mesh.visible = false;
+    group.add(p.mesh);
+    return { p, v: new Vector3(), life: 0, phase: Math.random() * 6, bat: false };
+  });
+  const fly = (x: number, y: number, z: number, vx: number, vy: number, life: number, bat = false) => {
+    const b = birds.find((b) => b.life <= 0);
+    if (!b) return;
+    b.p.mesh.position.set(x, y, z);
+    b.v.set(vx, vy, 0);
+    b.life = life;
+    b.bat = bat;
+    b.p.mesh.scale.setScalar(bat ? 0.6 : 1);
+  };
+  const shooting = canvasPlane(uniforms, art.streak, 7, 0.22, { light: true, color: "#ffffff" });
+  shooting.mesh.visible = false;
+  group.add(shooting.mesh);
+
+  // Les six logos sur l'eau, chacun avec ses rayons et son halo.
+  const spots = [0, 1, 2, 3, 4, 5].map(() => new Vector3());
+  const logos = spots.map((at, i) => {
+    const rays = canvasPlane(uniforms, art.rays, 5.4, 5.4, { light: true, color: BRAND[i][0] });
+    const halo = canvasPlane(uniforms, art.halo, 3.6, 3.6, { light: true });
+    const pad = canvasPlane(uniforms, art.logos[i], 1.8, 1.8);
+    const named = canvasPlane(uniforms, art.named[i], 1.8, 1.8);
+    named.uAlpha.value = 0;
+    group.add(rays.mesh, halo.mesh, pad.mesh, named.mesh);
+    return { pad, named, halo, rays, at, hover: 0, pop: 0 };
+  });
+
+  // La mise en place : écran en largeur ou en hauteur.
+  let narrow = false;
+  const camBase = new Vector3();
+  const FROG = new Vector3();
+  const HERON = new Vector3();
+  const layout = () => {
+    camBase.set(0, narrow ? 2.7 : 2.4, narrow ? 10.5 : 10);
+    near.mesh.position.set(0, -0.05, narrow ? 8 : 7);
+    spots.forEach((v, i) => (narrow ? v.set(((i % 3) - 1) * 1.85, i < 3 ? 0.8 : 2.3, i < 3 ? 0.4 : -2.2) : v.set((i - 2.5) * 2.6, 0.8, -0.4 - (i % 2) * 0.8)));
+    willows[0].mesh.position.set(narrow ? -5.6 : -11.5, -0.3, narrow ? -7 : -4);
+    willows[1].mesh.position.set(narrow ? 6.2 : 12.5, -0.3, narrow ? -9 : -6.5);
+    willows[0].mesh.scale.setScalar(narrow ? 0.7 : 1);
+    willows[1].mesh.scale.set(narrow ? -0.7 : -1, narrow ? 0.7 : 1, 1);
+    FROG.set(narrow ? -1.1 : -4.3, 0, narrow ? 5 : 3.6);
+    pads[0].mesh.position.copy(FROG).add(new Vector3(0, 0.02, 0));
+    pads[1].mesh.position.set(FROG.x + 1.5, 0.02, FROG.z - 1.2);
+    pads[2].mesh.position.set(narrow ? 1.4 : 4.8, 0.02, narrow ? 4.2 : 3);
+    HERON.set(narrow ? 2.9 : 8.6, -0.25, narrow ? -5.5 : -3.2);
+    heron.mesh.position.copy(HERON);
+  };
+
+  group.visible = false;
+  const sky = { stars: 0, rays: 0, haze: 0.35 };
+  const mood: [number, number, number] = [DAY[ARRIVAL].palette, DAY[ARRIVAL + 1].palette, 0];
+  // Pour les essais : ?heure=9 ouvre à minuit.
+  const asked = Number(new URLSearchParams(location.search).get("heure"));
+  let clock = (Number.isFinite(asked) && asked > 0 ? asked : ARRIVAL) * SEG;
+  let night = 0;
+  let landed = -1;
+  let jumpFrom = 0;
+  let jumpTo = 1;
+  let jumpT = 1.2;
+  let gust = 0;
+  let raining = 0;
+  let rainbowT = 0;
+  let thundered = false;
+  let wasHolding = false;
+  let lastCry = -99;
+  let lastCryId = -1;
+  const timers = { birds: 3, song: 1, cricket: 1, croak: 2, frogJump: 14, owl: 10, bats: 2, ducks: 6, heron: 5, wind: 9, shoot: 2, mote: 0 };
+  const frogState = { mode: "sit" as "sit" | "jump" | "gone" | "back", t: 0, croak: 0 };
+  const duckState = { x: -99, dir: 1, active: false, quacked: 0 };
+  const heronState = { t: -1 };
+  const shootState = { t: -1 };
+  const flyState = flies.map(() => ({ x: 0, y: 1, z: 0, tx: 0, ty: 1, tz: 0, wait: 0 }));
+  const ray = new Vector3();
+
+  /** L'heure qu'il est : deux moments de la journée et le passage de l'un à l'autre. Rend la position dans la journée. */
+  const hour = () => {
+    const pos = (clock / SEG) % DAY.length;
+    const seg = Math.floor(pos);
+    const k = pos - seg;
+    const a = DAY[seg];
+    const b = DAY[(seg + 1) % DAY.length];
+    const blend = k * k * (3 - 2 * k);
+    mood[0] = a.palette;
+    mood[1] = b.palette;
+    mood[2] = blend;
+    night = a.night + (b.night - a.night) * blend;
+    return pos;
+  };
+
+  /** La pose d'un poisson sur son arc. */
+  const pose = (mesh: Mesh, x0: number, z0: number, x1: number, z1: number, h: number, k: number) => {
+    const dir = Math.sign(x1 - x0) || 1;
+    const x = x0 - 0.4 * dir + (x1 - x0 + 0.8 * dir) * k;
+    const y = -0.9 + (h + 0.9) * 4 * k * (1 - k);
+    mesh.position.set(x, y, z0 + (z1 - z0) * k);
+    mesh.scale.set(dir, 1 + Math.sin(k * 40) * 0.06, 1);
+    mesh.rotation.z = Math.atan2((h + 0.9) * 4 * (1 - 2 * k) * dir, (x1 - x0 + 0.8 * dir) * dir);
+    return y;
+  };
+
+  return {
+    group,
+    sky,
+    gesture: "hold",
+    progress: 0,
+    target: spots[0],
+    links: spots,
+    mood,
+    enter(camera: PerspectiveCamera) {
+      narrow = camera.aspect < 1;
+      layout();
+      hour();
+      camera.position.copy(camBase);
+      camera.rotation.set(-0.15, 0, 0, "YXZ");
+    },
+    update(dt, time, beat, input, camera) {
+      const scene = this as Scene & { focus?: number | null };
+      clock += dt;
+      const pos = hour();
+      // L'écran a tourné, ou changé de forme : on range tout à nouveau.
+      if (camera.aspect < 1 !== narrow) {
+        narrow = camera.aspect < 1;
+        layout();
+      }
+      const day = 1 - night;
+      sky.stars = night;
+      sky.haze = 0.3 + raining * 0.6;
+
+      // Le soleil se lève à l'aube et se couche derrière les collines ; la lune prend le relais.
+      const sunK = clamp(pos / 7.6);
+      const sunA = sunK * Math.PI;
+      sun.mesh.position.set(-55 * Math.cos(sunA), -6 + 30 * Math.sin(sunA), -80);
+      sun.uAlpha.value = pos < 7.6 ? (0.85 + beat * 0.15) * (1 - raining * 0.7) : 0;
+      (uniformsOf(sun).uColor.value as Color).setHSL(0.07 + Math.sin(sunA) * 0.06, 1, 0.62 + Math.sin(sunA) * 0.2);
+      const moonK = clamp((pos - 7) / 5.4);
+      const moonA = moonK * Math.PI;
+      moon.mesh.position.set(-50 * Math.cos(moonA), -5 + 26 * Math.sin(moonA), -78);
+      moon.uAlpha.value = pos >= 7 ? Math.sin(moonA) * 0.95 : 0;
+      for (const c of clouds) {
+        c.mesh.position.x += dt * (0.5 + gust * 2);
+        if (c.mesh.position.x > 70) c.mesh.position.x = -70;
+        c.uAlpha.value = 0.55 + raining * 0.4;
+      }
+
+      // La pluie : une fois par jour, le matin. Puis l'arc-en-ciel.
+      const wantRain = pos > 1.2 && pos < 2.7;
+      if (wantRain && raining === 0) fx("pluie", -20);
+      if (!wantRain && raining > 0.95) {
+        fx("pluie-fin", -20);
+        rainbowT = 0.001;
+      }
+      raining = damp(raining, wantRain ? 1 : 0, 0.8, dt);
+      if (wantRain && raining < 0.05) thundered = false;
+      if (wantRain && raining > 0.6 && !thundered) {
+        thundered = true;
+        strike(0.9);
+        fx("tonnerre", -10);
+      }
+      rain.forEach((r, i) => {
+        const on = i < raining * rain.length;
+        r.mesh.visible = on;
+        if (!on) return;
+        r.mesh.position.y -= dt * 16;
+        r.mesh.position.x -= dt * 2;
+        if (r.mesh.position.y < 0) {
+          if (Math.random() < 0.25) ripple(r.mesh.position.x, r.mesh.position.z, 0.25);
+          r.mesh.position.set(rand(-14, 14), rand(6, 11), rand(-9, 6));
+        }
+        r.uAlpha.value = 0.5;
+      });
+      if (rainbowT > 0) {
+        rainbowT += dt / 14;
+        rainbow.uAlpha.value = Math.sin(clamp(rainbowT) * Math.PI) * 0.55 * day;
+        if (rainbowT >= 1) rainbowT = 0;
+      }
+
+      // Le vent : une rafale de temps en temps, les herbes et le saule plient, des feuilles tombent.
+      timers.wind -= dt;
+      if (timers.wind <= 0) {
+        timers.wind = rand(13, 22);
+        gust = 1;
+        fx("bourrasque", -22);
+        for (let i = 0; i < 5; i++) {
+          const l = leaves.find((l) => l.life <= 0);
+          if (!l) break;
+          const w = pick(willows).mesh.position;
+          l.p.mesh.position.set(w.x + rand(-2.5, 2.5), rand(4, 7), w.z + rand(0, 1.5));
+          l.v.set(rand(0.8, 2), rand(-0.6, -0.2), rand(0, 0.5));
+          l.life = 1;
+          l.floating = false;
+        }
+      }
+      gust = Math.max(gust - dt / 3.5, 0);
+      const wind = Math.sin(gust * Math.PI);
+      for (const s of swaying) uniformsOf(s.p).uSway.value = s.base * (1 + wind * 2.5);
+      for (const l of leaves) {
+        if (l.life <= 0) {
+          l.p.mesh.visible = false;
+          continue;
+        }
+        l.p.mesh.visible = true;
+        if (!l.floating) {
+          l.p.mesh.position.addScaledVector(l.v, dt);
+          l.p.mesh.position.x += Math.sin(time * 3 + l.spin) * dt * 0.8;
+          l.p.mesh.rotation.z += l.spin * dt;
+          if (l.p.mesh.position.y <= 0.03) {
+            l.floating = true;
+            ripple(l.p.mesh.position.x, l.p.mesh.position.z, 0.3);
+          }
+        } else {
+          // Sur l'eau, la feuille suit le courant.
+          l.p.mesh.position.x += dt * 0.9;
+          l.p.mesh.position.y = 0.03 + Math.sin(time * 2 + l.spin) * 0.02;
+          l.life -= dt / 12;
+        }
+        l.p.uAlpha.value = clamp(l.life * 4);
+      }
+
+      // Le poisson doré saute de logo en logo. Si on survole un logo, il y va.
+      jumpT += dt / 0.8;
+      if (jumpT >= 1.9) {
+        jumpT = 0;
+        jumpFrom = jumpTo;
+        const want = scene.focus ?? null;
+        jumpTo = want !== null && want !== jumpFrom ? want : (jumpFrom + 1 + Math.floor(Math.random() * 4)) % 6;
+        fx(pick(["fiou1", "fiou2", "fiou3"]), -24);
+        // De temps en temps, un cri de joie : jamais deux fois de suite le même, jamais trop souvent.
+        if (time - lastCry > 5 && Math.random() < 0.45) {
+          let cry = Math.floor(Math.random() * 8);
+          if (cry === lastCryId) cry = (cry + 1) % 8;
+          lastCryId = cry;
+          lastCry = time;
+          fx(`cri${cry}`, -6);
+        }
+      }
+      let under = 1;
+      let sx = 0;
+      let sz = 0;
+      let dir = 1;
+      const from = spots[jumpFrom];
+      const to = spots[jumpTo];
+      if (jumpT < 1) {
+        ours.mesh.visible = true;
+        under = 0;
+        const y = pose(ours.mesh, from.x, from.z + 0.9, to.x, to.z + 0.9, 1.8, jumpT);
+        if (y > 0) emit(ours.mesh.position.x - 0.6 * Math.sign(to.x - from.x || 1), y, ours.mesh.position.z, 0, 0.3, 0, { size: 0.5, decay: 1.8 });
+        if (y < 0 && jumpT > 0.6 && landed !== jumpTo + Math.floor(time)) {
+          landed = jumpTo + Math.floor(time);
+          ripple(to.x, to.z + 0.9, 1.1);
+          splash(to.x, to.z + 0.9, 14, 1);
+          burst(to.x, to.y + 0.2, to.z, BRAND[jumpTo], 18, 3.6);
+          logos[jumpTo].pop = 1;
+          fx("plouf", -20, 1.1);
+        }
+      } else {
+        ours.mesh.visible = false;
+        sx = to.x + Math.sin(time * 1.4) * 0.5;
+        sz = to.z + 0.9;
+        dir = Math.cos(time * 1.4) >= 0 ? 1 : -1;
+      }
+      fish.value.set(sx, sz, dir, under);
+
+      // Les logos : ils flottent, respirent, grandissent au survol et sursautent quand le poisson arrive.
+      logos.forEach((l, i) => {
+        l.hover = damp(l.hover, scene.focus === i ? 1 : 0, 10, dt);
+        l.pop = Math.max(l.pop - dt * 2.5, 0);
+        const y = l.at.y + Math.sin(time * 1.8 + i * 1.3) * 0.09 + l.pop * 0.25 + l.hover * 0.2;
+        const s = (narrow ? 0.8 : 1) * (1 + l.hover * 0.18 + l.pop * 0.12);
+        l.pad.mesh.position.set(l.at.x, y, l.at.z);
+        l.pad.mesh.scale.setScalar(s);
+        l.pad.mesh.rotation.z = Math.sin(time * 1.1 + i * 2) * 0.07;
+        l.pad.uGlow.value = l.hover * 0.15 - night * 0.15;
+        // Au survol, le nom apparaît sous le logo.
+        l.named.mesh.position.set(l.at.x, y, l.at.z + 0.01);
+        l.named.mesh.scale.copy(l.pad.mesh.scale);
+        l.named.mesh.rotation.copy(l.pad.mesh.rotation);
+        l.named.uAlpha.value = l.hover;
+        l.named.mesh.visible = l.hover > 0.01;
+        l.named.uGlow.value = l.pad.uGlow.value;
+        l.halo.mesh.position.set(l.at.x, y, l.at.z - 0.05);
+        l.halo.uAlpha.value = 0.35 + night * 0.25 + l.hover * 0.4;
+        l.rays.mesh.position.set(l.at.x, y, l.at.z - 0.1);
+        l.rays.mesh.rotation.z += dt * (0.25 + l.hover * 1.2);
+        l.rays.mesh.scale.setScalar(s * (0.65 + l.hover * 0.35 + l.pop * 0.3));
+        l.rays.uAlpha.value = 0.3 + l.hover * 0.6 + l.pop * 0.5;
+      });
+
+      // Les petits poissons sautillent, sur le temps fort.
+      for (const h of hops) {
+        if (h.t < 0) {
+          h.wait -= dt;
+          if (h.wait <= 0 && (beat > 0.5 || h.wait < -1.5)) {
+            h.t = 0;
+            h.z = rand(-7.5, -2);
+            h.x0 = rand(narrow ? -3 : -9, narrow ? 3 : 9);
+            h.x1 = h.x0 + (Math.random() < 0.5 ? -1 : 1) * rand(0.9, 2);
+            h.h = rand(0.5, 1.3);
+            ripple(h.x0, h.z, 0.5);
+          }
+          h.p.mesh.visible = false;
+          continue;
+        }
+        h.t = Math.min(h.t + dt / 0.55, 1);
+        h.p.mesh.visible = true;
+        pose(h.p.mesh, h.x0, h.z, h.x1, h.z, h.h, h.t);
+        h.p.uGlow.value = -night * 0.5;
+        if (h.t >= 1) {
+          h.t = -1;
+          h.wait = rand(0.5, 2.5);
+          ripple(h.x1, h.z, 0.6);
+          splash(h.x1, h.z, 5, 0.5);
+          fx("plouf", -32, rand(1.4, 1.9));
+        }
+      }
+
+      // La grenouille : elle coasse le soir, et plonge de temps en temps.
+      const f = frogState;
+      f.t += dt;
+      timers.croak -= dt;
+      if (f.mode === "sit") {
+        frog.mesh.position.set(FROG.x - 0.1, 0.05, FROG.z + 0.05);
+        frog.mesh.rotation.z = 0;
+        frog.uAlpha.value = 1;
+        if (timers.croak <= 0 && night > 0.15) {
+          timers.croak = rand(2.5, 5);
+          f.croak = 1;
+          ripple(FROG.x, FROG.z, 0.3);
+        }
+        timers.frogJump -= dt;
+        if (timers.frogJump <= 0) {
+          timers.frogJump = rand(16, 26);
+          f.mode = "jump";
+          f.t = 0;
+        }
+      } else if (f.mode === "jump") {
+        const j = clamp(f.t / 0.6);
+        frog.mesh.position.set(FROG.x - 0.1 + j * 1.6, 0.05 + 4 * j * (1 - j) * 0.9 - j * 0.6, FROG.z + 0.05 - j * 0.6);
+        frog.mesh.rotation.z = -j * 0.8;
+        if (j >= 1) {
+          f.mode = "gone";
+          f.t = 0;
+          ripple(FROG.x + 1.5, FROG.z - 0.55, 0.9);
+          splash(FROG.x + 1.5, FROG.z - 0.55, 10, 0.7);
+          fx("plouf", -18, 1.3);
+        }
+      } else if (f.mode === "gone") {
+        frog.uAlpha.value = 0;
+        if (f.t > 4) {
+          f.mode = "back";
+          f.t = 0;
+          ripple(FROG.x, FROG.z, 0.4);
+        }
+      } else {
+        frog.mesh.position.set(FROG.x - 0.1, 0.05, FROG.z + 0.05);
+        frog.mesh.rotation.z = 0;
+        frog.uAlpha.value = clamp(f.t / 0.6);
+        if (f.t > 0.6) f.mode = "sit";
+      }
+      f.croak = Math.max(f.croak - dt * 3, 0);
+      throat.mesh.visible = f.mode === "sit" && f.croak > 0;
+      throat.mesh.position.set(FROG.x - 0.1, 0.26, FROG.z + 0.1);
+      throat.mesh.scale.setScalar(0.6 + Math.sin(f.croak * Math.PI) * 1.2);
+      frog.mesh.scale.y = 1 + Math.sin(time * 2) * 0.02;
+
+      // Le héron pêche : il plonge le bec, parfois il attrape quelque chose.
+      timers.heron -= dt;
+      if (timers.heron <= 0 && heronState.t < 0) {
+        timers.heron = rand(7, 12);
+        heronState.t = 0;
+      }
+      if (heronState.t >= 0) {
+        heronState.t += dt;
+        const t = heronState.t;
+        const lean = t < 0.35 ? t / 0.35 : t < 0.8 ? 1 : Math.max(1 - (t - 0.8) / 0.5, 0);
+        heron.mesh.rotation.z = -lean * 0.55;
+        if (t > 0.35 && t - dt <= 0.35) {
+          ripple(HERON.x + 0.9, HERON.z + 0.2, 0.6);
+          splash(HERON.x + 0.9, HERON.z + 0.2, 6, 0.5);
+          fx("plouf", -26, 1.6);
+        }
+        if (t > 1.3) heronState.t = -1;
+      } else heron.mesh.rotation.z = Math.sin(time * 0.7) * 0.02;
+
+      // La famille de canards traverse la rivière.
+      timers.ducks -= dt;
+      if (!duckState.active && timers.ducks <= 0) {
+        duckState.active = true;
+        duckState.dir = Math.random() < 0.5 ? 1 : -1;
+        duckState.x = duckState.dir > 0 ? (narrow ? -7 : -16) : narrow ? 7 : 16;
+        duckState.quacked = 0;
+      }
+      if (duckState.active) {
+        duckState.x += dt * 1.1 * duckState.dir;
+        ducks.forEach((d, i) => {
+          const x = duckState.x - duckState.dir * i * (i ? 0.9 : 0) - duckState.dir * (i ? 0.6 : 0);
+          d.mesh.position.set(x, 0.02 + Math.sin(time * 3 + i) * 0.03, -4.2 - (i % 2) * 0.25);
+          d.mesh.scale.x = (i ? 0.55 : 1) * duckState.dir;
+          d.mesh.visible = true;
+          if (Math.random() < dt * 1.5) ripple(x - duckState.dir * 0.4, -4.2, 0.3);
+        });
+        if (Math.abs(duckState.x) > (narrow ? 9 : 20)) {
+          duckState.active = false;
+          timers.ducks = rand(18, 30);
+          for (const d of ducks) d.mesh.visible = false;
+        }
+      } else for (const d of ducks) d.mesh.visible = false;
+
+      // Les libellules, le jour, au ras de l'eau.
+      flies.forEach((fl, i) => {
+        const st = flyState[i];
+        st.wait -= dt;
+        if (st.wait <= 0) {
+          st.wait = rand(0.4, 1.4);
+          st.tx = rand(narrow ? -3 : -8, narrow ? 3 : 8);
+          st.ty = rand(0.4, 1.8);
+          st.tz = rand(-2, 4);
+        }
+        st.x = damp(st.x, st.tx, 6, dt);
+        st.y = damp(st.y, st.ty, 6, dt);
+        st.z = damp(st.z, st.tz, 6, dt);
+        fl.mesh.position.set(st.x, st.y + Math.sin(time * 9 + i) * 0.04, st.z);
+        fl.mesh.scale.x = st.tx > st.x ? 1 : -1;
+        fl.mesh.scale.y = 0.8 + Math.abs(Math.sin(time * 40 + i)) * 0.3;
+        fl.uAlpha.value = clamp(day * 1.5 - 0.3) * (1 - raining);
+        fl.mesh.visible = fl.uAlpha.value > 0.02;
+      });
+
+      // Les oiseaux traversent le ciel le jour, chantent ; la nuit, les chauves-souris et le hibou.
+      timers.birds -= dt;
+      if (timers.birds <= 0) {
+        timers.birds = rand(8, 14);
+        if (day > 0.6 && raining < 0.3) {
+          const y = rand(6, 10);
+          const d = Math.random() < 0.5 ? 1 : -1;
+          for (let i = 0; i < 6; i++) fly(-d * (26 + Math.abs(i - 2.5) * 1.2), y - Math.abs(i - 2.5) * 0.45, -26, d * 3.4, 0.15, 16);
+        }
+      }
+      timers.bats -= dt;
+      if (timers.bats <= 0) {
+        timers.bats = rand(3, 6);
+        if (night > 0.6) {
+          fly(rand(-6, 6), rand(4, 6), rand(-8, -4), rand(-2, 2), rand(-0.5, 0.5), 6, true);
+        }
+      }
+      for (const bd of birds) {
+        if (bd.life <= 0) {
+          bd.p.mesh.visible = false;
+          continue;
+        }
+        bd.life -= dt;
+        if (bd.bat && Math.random() < dt * 4) bd.v.set(rand(-3, 3), rand(-1, 1), 0);
+        bd.p.mesh.visible = true;
+        bd.p.mesh.position.addScaledVector(bd.v, dt);
+        bd.p.mesh.scale.y = (bd.bat ? 0.6 : 1) * (0.4 + 0.6 * Math.abs(Math.sin(time * (bd.bat ? 22 : 9) + bd.phase)));
+        bd.p.uAlpha.value = clamp(bd.life);
+      }
+
+      // Les étoiles filantes.
+      if (shootState.t < 0) {
+        timers.shoot -= dt;
+        shooting.mesh.visible = false;
+        if (timers.shoot <= 0) {
+          timers.shoot = rand(2.5, 6);
+          if (night > 0.7) {
+            shootState.t = 0;
+            shooting.mesh.position.set(rand(-10, 25), rand(14, 20), -45);
+            shooting.mesh.rotation.z = -0.35;
+            fx("fee", -30);
+          }
+        }
+      } else {
+        shootState.t += dt / 0.9;
+        shooting.mesh.visible = true;
+        shooting.mesh.position.x -= dt * 34;
+        shooting.mesh.position.y -= dt * 12;
+        shooting.uAlpha.value = Math.sin(clamp(shootState.t) * Math.PI);
+        if (shootState.t >= 1) shootState.t = -1;
+      }
+
+      // Lucioles la nuit, pollen doré le jour.
+      timers.mote -= dt;
+      if (timers.mote <= 0) {
+        timers.mote = 0.1;
+        const glowing = night > 0.4;
+        emit(rand(narrow ? -4 : -12, narrow ? 4 : 12), rand(0.2, 2.6), rand(-6, 4), rand(-0.2, 0.2), rand(0.1, 0.4), 0, {
+          color: glowing ? pick(["#d8ff7a", "#fff2a0", "#b8ff90"]) : pick(["#fff0c0", "#ffe0a0"]),
+          grav: -0.04,
+          decay: 0.26,
+          size: glowing ? rand(0.5, 1) : rand(0.25, 0.5),
+          flicker: 1,
+        });
+      }
+      for (const s of sparks) {
+        if (s.life <= 0) {
+          s.p.mesh.visible = false;
+          continue;
+        }
+        s.v.y -= s.grav * dt;
+        s.v.multiplyScalar(Math.max(1 - s.drag * dt, 0));
+        s.p.mesh.position.addScaledVector(s.v, dt);
+        s.life -= dt * s.decay;
+        const twinkle = s.flicker ? 0.55 + 0.45 * Math.sin(time * 14 + s.size * 40) : 1;
+        s.p.uAlpha.value = clamp(s.life * 1.8) * twinkle;
+        s.p.mesh.scale.setScalar(s.size * (0.4 + 0.6 * clamp(s.life * 1.5)));
+        s.p.mesh.visible = s.p.mesh.position.y > -0.1;
+      }
+
+      // La nuit tombe aussi sur le décor.
+      for (const d of dimmed) d.p.uGlow.value = -night * 0.6 * d.depth - raining * 0.15;
+
+      // Un clic sur l'eau : des ronds, une gerbe, et les petits poissons s'enfuient.
+      if (input.holding && !wasHolding) {
+        ray.set(input.x, input.y, 0.5).unproject(camera).sub(camera.position).normalize();
+        if (ray.y < -0.01) {
+          const t = -camera.position.y / ray.y;
+          const x = camera.position.x + ray.x * t;
+          const z = camera.position.z + ray.z * t;
+          ripple(x, z, 1.2);
+          splash(x, z, 16, 1);
+          fx("plouf", -14, rand(0.9, 1.2));
+          const h = hops.find((h) => h.t < 0);
+          if (h) Object.assign(h, { t: 0, x0: x + 0.5, x1: x + rand(1.5, 2.5), z: z - 0.3, h: 1.2 });
+        }
+      }
+      wasHolding = input.holding;
+
+      // La caméra respire et suit un peu la main.
+      camera.position.set(camBase.x + input.x * 0.35 + Math.sin(time * 0.2) * 0.25, camBase.y + Math.sin(time * 0.33) * 0.08, camBase.z);
+      camera.rotation.set(-0.15 + input.y * 0.02, -input.x * 0.03, Math.sin(time * 0.4) * 0.006, "YXZ");
+    },
+    leave() {},
+  };
+}

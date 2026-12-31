@@ -79,6 +79,12 @@ export const LINKS: Link[] = [
   },
 ];
 
+/** Ma face cachée : le côté pro, rangé dans le saule. */
+export const HIDDEN = [
+  { name: "LinkedIn", label: { fr: "LinkedIn", en: "LinkedIn" }, url: "https://www.linkedin.com/in/yanisbenkrouidem/" },
+  { name: "Portfolio", label: { fr: "Mon portfolio", en: "My portfolio" }, url: "https://www.yanisbenkrouidem.com/fr" },
+];
+
 export const UI = {
   start: { fr: "Clique pour entrer", en: "Click to enter" },
   tap: { fr: "Touche pour entrer", en: "Tap to enter" },
@@ -91,6 +97,8 @@ export const UI = {
   close: { fr: "Fermer", en: "Close" },
   partner: { fr: "Lien partenaire", en: "Partner link" },
   sound: { fr: "Son", en: "Sound" },
+  hidden: { fr: "Ma face cachée", en: "My hidden side" },
+  hiddenTitle: { fr: "Côté pro, chut", en: "The pro side, shh" },
   turnOn: { fr: "Active le son si tu veux", en: "Turn the sound on if you like" },
   again: { fr: "Refaire le voyage", en: "Take the trip again" },
   finale: { fr: "Tout est là", en: "Everything is here" },

@@ -1,6 +1,6 @@
 import "./style.css";
 import { Ambience, isNature } from "./ambience";
-import { LINKS, t, UI } from "./content";
+import { HIDDEN, LINKS, t, UI } from "./content";
 import { DROP, Sound, type Fx } from "./sound";
 import { Engine } from "./world/engine";
 import type { Input } from "./world/scene";
@@ -21,6 +21,15 @@ app.innerHTML = `
     <ul>${LINKS.map((link) => `<li><a href="${link.url}" target="_blank" rel="${link.partner ? "sponsored noopener" : "noopener"}">${link.name}${link.partner ? `, ${t(UI.partner)}` : ""}</a></li>`).join("")}</ul>
   </nav>
   <p class="subtitle boil" aria-live="polite" hidden></p>
+  <button class="secret" type="button" aria-expanded="false" aria-controls="secret-card">
+    <svg class="secret-eye boil" viewBox="0 0 40 22" aria-hidden="true"><path class="lid" d="M3 11C10 2 30 2 37 11C30 20 10 20 3 11Z"/><circle class="iris" cx="20" cy="11" r="4.6"/></svg>
+    <span class="boil">${t(UI.hidden)}</span>
+  </button>
+  <div class="secret-card" id="secret-card" role="dialog" aria-label="${t(UI.hidden)}" hidden>
+    <p class="secret-title">${t(UI.hiddenTitle)}</p>
+    <ul>${HIDDEN.map((h, i) => `<li style="--i:${i}"><a href="${h.url}" target="_blank" rel="noopener"><span class="boil">${t(h.label)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M9 5H19V15"/></svg></a></li>`).join("")}</ul>
+    <button class="secret-close" type="button" aria-label="${t(UI.close)}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4L16 16M16 4L4 16"/></svg></button>
+  </div>
   <button class="sound off" type="button" aria-label="${t(UI.sound)}" aria-pressed="false">
     <svg class="boil" viewBox="0 0 20 20" aria-hidden="true">
       <g class="sound-bars">${[3, 10, 17].map((x) => `<path d="M${x} 3C${x + 0.4} 8 ${x - 0.4} 13 ${x} 17.5"/>`).join("")}</g>
@@ -95,7 +104,22 @@ addEventListener("caption", (e) => {
 
 // Le pointeur : survoler un logo le fait grandir, cliquer l'ouvre ; cliquer sur l'eau fait des ronds.
 const input: Input = { holding: false, x: 0, y: 0, swipes: 0, turn: 0 };
-const interactive = (e: Event) => !!(e.target as HTMLElement).closest("a, button");
+const interactive = (e: Event) => !!(e.target as HTMLElement).closest("a, button, .secret-card");
+
+// Ma face cachée : le saule s'ouvre sur le côté pro.
+const secret = $(".secret");
+const card = $(".secret-card");
+const showSecret = (open: boolean) => {
+  card.hidden = !open;
+  secret.setAttribute("aria-expanded", String(open));
+  if (open) sound.play("fee", { level: -18 });
+};
+secret.addEventListener("click", () => showSecret(card.hidden));
+$(".secret-close").addEventListener("click", () => showSecret(false));
+addEventListener("keydown", (e) => e.key === "Escape" && showSecret(false));
+app.addEventListener("pointerdown", (e) => {
+  if (!card.hidden && !(e.target as HTMLElement).closest(".secret-card, .secret")) showSecret(false);
+});
 app.addEventListener("pointerdown", (e) => {
   if (interactive(e)) return;
   if (engine.linkAt(e.clientX, e.clientY) !== null) return;

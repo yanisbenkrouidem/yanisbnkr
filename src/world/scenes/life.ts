@@ -143,6 +143,27 @@ function paintLife() {
       });
     }),
     leaf: canvasTexture(64, 32, 711, (b) => dab(b, 32, 16, 24, 9, "#3a5a1a", "#8aaa3a")),
+    bolt: canvasTexture(256, 1024, 715, ({ ctx }) => {
+      const pts: [number, number][] = [[128, 0]];
+      for (let y = 60; y < 1024; y += 50 + Math.random() * 40) pts.push([128 + (Math.random() - 0.5) * 120, y]);
+      for (const [w, c, blur] of [[26, "#8ab8ff", 18], [10, "#e8f2ff", 4], [4, "#ffffff", 0]] as const) {
+        ctx.filter = `blur(${blur}px)`;
+        ctx.strokeStyle = c;
+        ctx.lineWidth = w;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.stroke();
+      }
+    }),
+    branch: canvasTexture(512, 256, 716, (b) => {
+      line(b, [[20, 140], [200, 120], [380, 132], [500, 110]], 14, "#1a100a", "#4a3220");
+      line(b, [[200, 120], [280, 60]], 8, "#1a100a", "#4a3220");
+      for (let i = 0; i < 40; i++) {
+        const x = 40 + b.r() * 440;
+        line(b, [[x, 120 + (b.r() - 0.5) * 30], [x + (b.r() - 0.5) * 40, 170 + b.r() * 80]], 3 + b.r() * 3, "#1a3418", "#4a6a30");
+      }
+    }),
     kingfisher: canvasTexture(256, 128, 712, (b) => {
       dab(b, 120, 70, 62, 30, "#0a5a9a", "#2ab0f0");
       dab(b, 120, 86, 48, 16, "#d8641a", "#ff9a3a", { light: [0.5, 1] });
@@ -291,6 +312,23 @@ export function life(uniforms: Uniforms): Scene {
   const turtle = dim(canvasPlane(uniforms, own.turtle, 0.8, 0.5, { anchor: 0 }));
   log.mesh.visible = turtle.mesh.visible = false;
   group.add(king.mesh, log.mesh, turtle.mesh);
+
+  // La météo : les éclairs, les branches arrachées, la trombe d'eau.
+  const bolts = [0, 1].map(() => {
+    const p = canvasPlane(uniforms, own.bolt, 4, 30, { light: true, color: "#ffffff", anchor: 0 });
+    p.mesh.visible = false;
+    group.add(p.mesh);
+    return { p, t: -1 };
+  });
+  const branches = [0, 1, 2].map(() => {
+    const p = dim(canvasPlane(uniforms, own.branch, 2.2, 1.1));
+    p.mesh.visible = false;
+    group.add(p.mesh);
+    return { p, t: -1, v: new Vector3(), spin: 0, floating: false };
+  });
+  const spout = dim(canvasPlane(uniforms, art.column, 1.8, 7, { anchor: 0, sway: 0.5, light: true, color: "#dfeaf4" }));
+  spout.mesh.visible = false;
+  group.add(spout.mesh);
   ducks.forEach((d, i) => d.mesh.scale.setScalar(i ? 0.55 : 1));
 
   // Notre poisson et ses cousins qui sautillent.
@@ -488,8 +526,16 @@ export function life(uniforms: Uniforms): Scene {
   let raining = 0;
   let rainbowT = 0;
   let thundered = false;
+  // Un coup de météo de temps en temps : jamais deux fois le même d'affilée.
+  const wx = { name: "", t: 0, dur: 0, x: 0, dir: 1, next: 0 };
+  let wxLast = "";
+  let storm = 0;
+  let fog = 0;
+  let glow = 0;
+  let showerRain = false;
+  const forced = new URLSearchParams(location.search).get("meteo") ?? "";
   let wasHolding = false;
-  const timers = { birds: 3, croak: 2, bats: 2, ducks: 6, wind: 9, shoot: 2, mote: 0, hop: 1, school: 6, king: 12, turtle: 4 };
+  const timers = { wx: new URLSearchParams(location.search).get("meteo") ? 0.5 : 9, birds: 3, croak: 2, bats: 2, ducks: 6, wind: 9, shoot: 2, mote: 0, hop: 1, school: 6, king: 12, turtle: 4 };
   // La grenouille va de nénuphar en nénuphar, plonge, gobe des mouches, saute de joie.
   const frogState = { mode: "sit" as "sit" | "hop" | "joy" | "dive" | "gone" | "back" | "snap", t: 0, croak: 0, on: 0, to: 0, sit: 3, x: 0, z: 0, x1: 0, z1: 0 };
   const duckState = { x: -99, dir: 1, active: false, quacked: 0, dive: -1 };
@@ -560,7 +606,8 @@ export function life(uniforms: Uniforms): Scene {
       if (Math.abs(camera.aspect - shape) > 0.01) layout(camera);
       const day = 1 - night;
       sky.stars = night;
-      sky.haze = 0.3 + raining * 0.6;
+      sky.haze = 0.3 + raining * 0.6 + fog * 0.7;
+      sky.rays = glow;
 
       // Le soleil se lève à l'aube et se couche derrière les collines ; la lune prend le relais.
       const sunK = clamp(pos / 7.6);
@@ -573,13 +620,149 @@ export function life(uniforms: Uniforms): Scene {
       moon.mesh.position.set(-50 * Math.cos(moonA), -5 + 26 * Math.sin(moonA), -78);
       moon.uAlpha.value = pos >= 7 ? Math.sin(moonA) * 0.95 : 0;
       for (const c of clouds) {
-        c.mesh.position.x += dt * (0.5 + gust * 2);
+        c.mesh.position.x += dt * (0.5 + gust * 2 + storm * 9);
         if (c.mesh.position.x > 70) c.mesh.position.x = -70;
         c.uAlpha.value = 0.55 + raining * 0.4;
       }
 
+      // Les coups de météo : tempête, orage, trombe d'eau, éclaircie, brouillard, averse, pluie d'étoiles.
+      const dropBranch = (fromLightning = false) => {
+        const br = branches.find((b) => b.t < 0);
+        if (!br) return;
+        const w = pick(willows).mesh.position;
+        br.p.mesh.position.set(w.x + rand(-2, 2), rand(5, 7), w.z + rand(0.5, 2));
+        br.v.set(rand(0.5, 2) * (w.x < 0 ? 1 : -1), 0, rand(0.3, 1));
+        br.spin = rand(-2, 2);
+        br.t = 0;
+        br.floating = false;
+        if (fromLightning) burst(br.p.mesh.position.x, br.p.mesh.position.y, br.p.mesh.position.z, ["#fff6c0", "#ffd070", "#ffffff"], 20, 3);
+        fx("bourrasque", -26, 1.4);
+      };
+      const flash = (x: number) => {
+        const b = bolts.find((b) => b.t < 0);
+        if (!b) return;
+        b.t = 0;
+        b.p.mesh.position.set(x, -1, rand(-40, -25));
+        b.p.mesh.scale.x = Math.random() < 0.5 ? 1 : -1;
+        strike(0.85);
+        setTimeout(() => fx("tonnerre", -8), rand(150, 900));
+      };
+      timers.wx -= dt;
+      if (!wx.name && timers.wx <= 0) {
+        const list = day > 0.5 ? ["tempete", "orage", "trombe", "eclaircie", "brouillard", "averse"] : ["tempete", "orage", "brouillard", "etoiles"];
+        // Pour les essais : ?meteo=trombe lance celle-ci en premier.
+        const name = forced && !wxLast ? forced : pick(list.filter((k) => k !== wxLast));
+        wxLast = name;
+        Object.assign(wx, { name, t: 0, dur: { tempete: 9, orage: 14, trombe: 13, eclaircie: 10, brouillard: 14, averse: 11, etoiles: 8 }[name] ?? 10, dir: Math.random() < 0.5 ? 1 : -1, next: 0.3 });
+        wx.x = -wx.dir * (narrow ? 6 : 14);
+        if (name === "tempete") fx("bourrasque", -12, 0.8);
+        if (name === "averse" || name === "orage") showerRain = true;
+      }
+      if (wx.name) {
+        wx.t += dt;
+        const k = wx.t / wx.dur;
+        const env = Math.sin(clamp(k) * Math.PI);
+        wx.next -= dt;
+        if (wx.name === "tempete") {
+          // Un vent fort d'un coup : tout s'emballe, des branches tombent dans l'eau.
+          storm = env;
+          if (wx.next <= 0) {
+            wx.next = rand(0.25, 0.6);
+            for (let i = 0; i < 3; i++) {
+              const l = leaves.find((l) => l.life <= 0);
+              if (!l) break;
+              const w = pick(willows).mesh.position;
+              l.p.mesh.position.set(w.x + rand(-2.5, 2.5), rand(3, 7), w.z + rand(0, 1.5));
+              l.v.set(rand(3, 6), rand(-0.6, 0.6), rand(0, 0.6));
+              l.life = 1;
+              l.floating = false;
+            }
+            if (Math.random() < 0.12) dropBranch();
+            if (Math.random() < 0.15) fx("bourrasque", -18, rand(0.8, 1.2));
+          }
+        } else if (wx.name === "orage") {
+          storm = env * 0.5;
+          if (wx.next <= 0 && wx.t > 2 && wx.t < wx.dur - 2) {
+            wx.next = rand(1.6, 3.5);
+            flash(rand(-30, 30));
+            if (Math.random() < 0.3) dropBranch(true);
+          }
+          if (wx.t > wx.dur - 2) showerRain = false;
+        } else if (wx.name === "trombe") {
+          // Une trombe d'eau traverse la rivière en tournoyant.
+          spout.mesh.visible = true;
+          wx.x += dt * wx.dir * (narrow ? 1 : 2.2);
+          const sx = wx.x + Math.sin(wx.t * 2.3) * 0.6;
+          spout.mesh.position.set(sx, -0.2, -5.5);
+          spout.mesh.scale.set(0.7 + Math.sin(wx.t * 9) * 0.08, env * 1.1, 1);
+          spout.uAlpha.value = env * 0.7;
+          storm = env * 0.35;
+          if (Math.random() < dt * 10) ripple(sx + rand(-0.5, 0.5), -5.5, 0.6);
+          if (Math.random() < dt * 30) emit(sx + rand(-0.4, 0.4), rand(0, 3) * env, -5.4, rand(-2.5, 2.5), rand(0.5, 3), rand(-0.5, 0.5), { color: "#e8f4ff", size: rand(0.4, 0.9), decay: 1.5 });
+          if (wx.next <= 0) {
+            wx.next = 2.5;
+            fx("bourrasque", -20, 1.3);
+          }
+        } else if (wx.name === "eclaircie") {
+          // Le soleil perce : de grands rayons, et l'eau s'allume de paillettes d'or.
+          glow = env;
+          if (Math.random() < dt * 25 * env) emit(rand(narrow ? -4 : -12, narrow ? 4 : 12), 0.05, rand(-6, 3), 0, rand(0.2, 0.6), 0, { color: pick(["#fff0a0", "#ffd860", "#ffffff"]), grav: 0, decay: 1.4, size: rand(0.4, 0.9), flicker: 1 });
+        } else if (wx.name === "brouillard") {
+          fog = env;
+        } else if (wx.name === "averse") {
+          if (wx.t > wx.dur - 3 && showerRain) {
+            showerRain = false;
+          }
+        } else if (wx.name === "etoiles") {
+          // Une pluie d'étoiles filantes.
+          if (shootState.t < 0) timers.shoot = Math.min(timers.shoot, 0.15);
+        }
+        if (wx.t >= wx.dur) {
+          if (wx.name === "trombe") spout.mesh.visible = false;
+          wx.name = "";
+          storm = fog = glow = 0;
+          showerRain = false;
+          timers.wx = rand(14, 24);
+        }
+      }
+      for (const b of bolts) {
+        if (b.t < 0) continue;
+        b.t += dt;
+        b.p.mesh.visible = b.t < 0.35;
+        b.p.uAlpha.value = b.t < 0.06 || (b.t > 0.12 && b.t < 0.2) ? 1 : 0.15;
+        if (b.t > 0.35) b.t = -1;
+      }
+      for (const br of branches) {
+        if (br.t < 0) {
+          br.p.mesh.visible = false;
+          continue;
+        }
+        br.t += dt;
+        br.p.mesh.visible = true;
+        const m = br.p.mesh;
+        if (!br.floating) {
+          br.v.y -= 9.8 * dt * 0.6;
+          m.position.addScaledVector(br.v, dt);
+          m.rotation.z += br.spin * dt;
+          if (m.position.y <= 0.05) {
+            br.floating = true;
+            m.position.y = 0.05;
+            ripple(m.position.x, m.position.z, 1.2);
+            splash(m.position.x, m.position.z, 16, 1);
+            fx("plouf", -14, 0.8);
+          }
+        } else {
+          m.position.x += dt * 0.8;
+          m.rotation.z = damp(m.rotation.z, 0, 2, dt);
+          m.position.y = 0.05 + Math.sin(time * 1.5 + br.spin) * 0.03;
+          if (Math.random() < dt) ripple(m.position.x + 1, m.position.z, 0.3);
+        }
+        br.p.uAlpha.value = clamp((14 - br.t) / 2);
+        if (br.t > 14) br.t = -1;
+      }
+
       // La pluie : une fois par jour, le matin. Puis l'arc-en-ciel.
-      const wantRain = pos > 1.2 && pos < 2.7;
+      const wantRain = (pos > 1.2 && pos < 2.7) || showerRain;
       if (wantRain && raining === 0) fx("pluie", -20);
       if (!wantRain && raining > 0.95) {
         fx("pluie-fin", -20);
@@ -628,7 +811,7 @@ export function life(uniforms: Uniforms): Scene {
       }
       gust = Math.max(gust - dt / 3.5, 0);
       const wind = Math.sin(gust * Math.PI);
-      for (const s of swaying) uniformsOf(s.p).uSway.value = s.base * (1 + wind * 2.5);
+      for (const s of swaying) uniformsOf(s.p).uSway.value = s.base * (1 + wind * 2.5 + storm * (4 + Math.sin(time * 7) * 1.5));
       for (const l of leaves) {
         if (l.life <= 0) {
           l.p.mesh.visible = false;
@@ -1158,10 +1341,10 @@ export function life(uniforms: Uniforms): Scene {
         timers.shoot -= dt;
         shooting.mesh.visible = false;
         if (timers.shoot <= 0) {
-          timers.shoot = rand(2.5, 6);
-          if (night > 0.7) {
+          timers.shoot = wx.name === "etoiles" ? rand(0.2, 0.6) : rand(2.5, 6);
+          if (night > 0.7 || wx.name === "etoiles") {
             shootState.t = 0;
-            shooting.mesh.position.set(rand(-10, 25), rand(14, 20), -45);
+            shooting.mesh.position.set(rand(-10, 35), rand(12, 22), -45);
             shooting.mesh.rotation.z = -0.35;
             fx("fee", -30);
           }

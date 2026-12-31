@@ -84,7 +84,10 @@ html, body { margin: 0; height: 100%; background: var(--night); overflow: hidden
 
 /* Ma face cachée : écrit à la main dans le saule, en haut à droite. Dans l'espace, le retour prend sa place. */
 .secret, .back { position: absolute; z-index: 3; right: 0.6rem; top: calc(0.75rem + var(--top)); padding: 0.6rem 0.7rem; font-size: 1.05em; letter-spacing: 0.04em; filter: drop-shadow(0 0 8px #000c); transition: opacity 0.25s ease-out; }
-.secret { animation: boil 1s linear infinite, fade 1.2s backwards; }
+/* Il n'est pas là tout le temps : il apparaît de temps en temps, puis s'efface. */
+.secret { animation: boil 1s linear infinite; opacity: 0; pointer-events: none; transition: opacity 1.2s ease-in-out; }
+.secret.shown, .secret:focus-visible { opacity: 1; pointer-events: auto; }
+.secret.shown:hover { opacity: 0.75; }
 .secret:hover, .back:hover { opacity: 0.75; }
 .back { display: none; }
 #app.away .back { display: block; animation: boil 1s linear infinite, fade 1s 1.2s backwards; }

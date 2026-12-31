@@ -97,7 +97,7 @@ export const UI = {
   close: { fr: "Fermer", en: "Close" },
   partner: { fr: "Lien partenaire", en: "Partner link" },
   sound: { fr: "Son", en: "Sound" },
-  hidden: { fr: "Ma face cachée", en: "My hidden side" },
+  hidden: { fr: "En savoir plus", en: "Learn more" },
   back: { fr: "Retour sur Terre", en: "Back to Earth" },
   turnOn: { fr: "Active le son si tu veux", en: "Turn the sound on if you like" },
   again: { fr: "Refaire le voyage", en: "Take the trip again" },

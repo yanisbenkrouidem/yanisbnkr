@@ -141,6 +141,23 @@ addEventListener("abime", () => {
   }, 950);
 });
 $(".secret").addEventListener("click", () => travel(1));
+// « En savoir plus » se montre quelques secondes, puis s'efface, et revient un peu plus tard. Survolé, il reste.
+{
+  const secret = $(".secret");
+  let hovered = false;
+  secret.addEventListener("pointerenter", () => (hovered = true));
+  secret.addEventListener("pointerleave", () => (hovered = false));
+  const show = () => {
+    secret.classList.add("shown");
+    setTimeout(hide, 7000);
+  };
+  const hide = () => {
+    if (hovered) return void setTimeout(hide, 1000);
+    secret.classList.remove("shown");
+    setTimeout(show, 15000);
+  };
+  setTimeout(show, 3500);
+}
 if (new URLSearchParams(location.search).has("voyage")) setTimeout(() => travel(1), 300);
 // Pour les essais : ?espace ouvre directement la face cachée.
 if (new URLSearchParams(location.search).has("espace")) {

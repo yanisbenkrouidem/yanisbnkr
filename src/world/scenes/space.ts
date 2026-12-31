@@ -612,7 +612,9 @@ export function space(uniforms: Uniforms): Scene {
       narrow = camera.aspect < 1;
       place(spots[0], narrow ? 0 : -0.3, narrow ? 0.2 : -0.02, 0, camera);
       place(spots[1], narrow ? 0 : 0.3, narrow ? -0.3 : -0.02, 0, camera);
-      const size = narrow ? 0.75 : 1;
+      // Les bulles gardent la même part de l'écran, du téléphone à la tablette et au grand écran.
+      const viewH = 2 * Math.tan((camera.fov * Math.PI) / 360) * camBase.z;
+      const size = Math.min(1.1, (0.28 * Math.min(viewH, viewH * camera.aspect)) / 2.2);
 
       // Le tunnel : on fonce, puis tout ralentit et le système solaire apparaît.
       warp = test === "tunnel" ? 0.45 : Math.max(warp - dt / 3.2, 0);

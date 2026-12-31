@@ -638,9 +638,12 @@ export function life(uniforms: Uniforms): Scene {
     if (narrow) portrait(camera);
     else {
       // En largeur : une rangée, resserrée si l'écran est presque carré.
-      const half = 10.8 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+      // Sur un écran bas (téléphone couché), la rangée s'avance vers nous pour que les logos restent bien lisibles.
+      const short = innerHeight < 520;
+      const front = short ? 2.6 : 0;
+      const half = (10.8 - front) * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
       const step = Math.min(2.3, (half * 1.8) / N);
-      spots.forEach((v, i) => (v.set((i - (N - 1) / 2) * step, 0.8, -0.4 - (i % 2) * 0.8), (sizes[i] = Math.min(1, step / 2.3))));
+      spots.forEach((v, i) => (v.set((i - (N - 1) / 2) * step, 0.8, front - 0.4 - (i % 2) * 0.8), (sizes[i] = Math.min(1, step / 2.3))));
     }
     willows[0].mesh.position.set(narrow ? -5.6 : -11.5, -0.3, narrow ? -7 : -4);
     willows[1].mesh.position.set(narrow ? 6.2 : 12.5, -0.3, narrow ? -9 : -6.5);

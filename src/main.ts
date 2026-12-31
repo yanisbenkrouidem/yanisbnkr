@@ -102,7 +102,7 @@ addEventListener("caption", (e) => {
 const input: Input = { holding: false, x: 0, y: 0, swipes: 0, turn: 0 };
 const interactive = (e: Event) => !!(e.target as HTMLElement).closest("a, button");
 
-// Ma face cachée : le site tremble, se brouille, et un tunnel mène dans l'espace. Le bouton du retour ramène à la rivière.
+// Ma face cachée : un voilier descend la rivière, puis le site tremble, se brouille, et on arrive dans l'espace. Le bouton du retour ramène à la rivière.
 let travelling = false;
 const travel = (to: number) => {
   if (travelling || engine.index === to) return;
@@ -126,14 +126,19 @@ const travel = (to: number) => {
     travelling = false;
   }, 950);
 };
-// La chute : la vitesse remplit déjà l'écran, on passe dans l'espace sans coupure.
+// Le voilier arrive au bord : le site tremble et se brouille, comme pour le retour, et on arrive dans l'espace.
 addEventListener("abime", () => {
-  sound.play("bourrasque", { level: -6, rate: 0.55 });
-  engine.go(1);
-  app.classList.remove("voyage");
-  app.classList.add("away");
-  scene().focus = null;
-  travelling = false;
+  app.classList.add("quake");
+  sound.play("bourrasque", { level: -10, rate: 0.7 });
+  ambience.play("tonnerre", -14);
+  setTimeout(() => {
+    engine.go(1);
+    engine.strike(1);
+    app.classList.remove("quake", "voyage");
+    app.classList.add("away");
+    scene().focus = null;
+    travelling = false;
+  }, 950);
 });
 $(".secret").addEventListener("click", () => travel(1));
 if (new URLSearchParams(location.search).has("voyage")) setTimeout(() => travel(1), 300);

@@ -1,4 +1,4 @@
-import { Color, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3, Vector4, type PerspectiveCamera } from "three";
+import { BackSide, BoxGeometry, Color, DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3, Vector4, type PerspectiveCamera } from "three";
 import { canvasPlane, canvasTexture, dab, fill, inside, line } from "../art";
 import { PAINT, type Uniforms } from "../paint";
 import { clamp, damp, type Scene } from "../scene";
@@ -193,6 +193,41 @@ function paintLife() {
       });
       line(b, [[40, 122], [212, 122]], 8, "#c8b070", "#e8d898");
     }),
+    boat: canvasTexture(512, 512, 717, (b) => {
+      const sail = new Path2D();
+      sail.moveTo(266, 60);
+      sail.quadraticCurveTo(360, 200, 430, 360);
+      sail.lineTo(266, 360);
+      sail.closePath();
+      inside(b, sail, () => {
+        fill(b, 266, 60, 170, 300, "#e8d4bc", "#fff1e2", { angle: 0.3 });
+        fill(b, 266, 270, 170, 36, "#ff7a4a", "#ffc07a");
+      });
+      const jib = new Path2D();
+      jib.moveTo(248, 110);
+      jib.lineTo(248, 360);
+      jib.quadraticCurveTo(180, 300, 136, 360);
+      jib.closePath();
+      inside(b, jib, () => fill(b, 130, 110, 120, 250, "#d8c0aa", "#f4e6d4", { angle: -0.3 }));
+      line(b, [[257, 36], [257, 384]], 9, "#3a2414", "#6a4a2a");
+      const flag = new Path2D();
+      flag.moveTo(262, 36);
+      flag.lineTo(326, 50);
+      flag.lineTo(262, 66);
+      flag.closePath();
+      inside(b, flag, () => fill(b, 262, 36, 64, 30, "#c83a3a", "#ff7a4a"));
+      const hull = new Path2D();
+      hull.moveTo(62, 378);
+      hull.lineTo(456, 378);
+      hull.quadraticCurveTo(436, 452, 372, 466);
+      hull.lineTo(150, 466);
+      hull.quadraticCurveTo(92, 452, 62, 378);
+      hull.closePath();
+      inside(b, hull, () => {
+        fill(b, 62, 378, 394, 88, "#2a120c", "#8a4a2a", { angle: Math.PI / 2 });
+        line(b, [[70, 394], [452, 394]], 10, "#ffc07a", "#fff1e2");
+      });
+    }),
   };
 }
 
@@ -211,6 +246,8 @@ export function life(uniforms: Uniforms): Scene {
   const ripples = Array.from({ length: 18 }, () => new Vector4(0, 0, -99, 0));
   let nextRipple = 0;
   const fish = { value: new Vector4(0, 0, 1, 1) };
+  /** Le bout du monde : loin à droite d'habitude, il ne se montre que pour le voyage. */
+  const edge = { value: 999 };
   const ripple = (x: number, z: number, size: number) => {
     ripples[nextRipple].set(x, z, uniforms.uTime.value as number, size);
     nextRipple = (nextRipple + 1) % ripples.length;
@@ -218,7 +255,7 @@ export function life(uniforms: Uniforms): Scene {
   const water = new Mesh(
     new PlaneGeometry(110, 50).rotateX(-Math.PI / 2),
     new ShaderMaterial({
-      uniforms: { ...uniforms, uRip: { value: ripples }, uFish: fish },
+      uniforms: { ...uniforms, uRip: { value: ripples }, uFish: fish, uEdge: edge },
       vertexShader: /* glsl */ `
         varying vec3 vW; varying float vDist;
         void main() {
@@ -230,7 +267,7 @@ export function life(uniforms: Uniforms): Scene {
         }`,
       fragmentShader: /* glsl */ `
         ${PAINT}
-        uniform vec4 uRip[18]; uniform vec4 uFish;
+        uniform vec4 uRip[18]; uniform vec4 uFish; uniform float uEdge;
         varying vec3 vW; varying float vDist;
         void main() {
           float far = smoothstep(4.0, 30.0, vDist);
@@ -258,6 +295,9 @@ export function life(uniforms: Uniforms): Scene {
           float body = smoothstep(1.0, 0.5, length(vec2(p.x / 1.05, p.y / 0.6)));
           float tail = step(-1.35, p.x) * step(p.x, -0.65) * smoothstep(0.04, 0.0, abs(p.y) - (-p.x - 0.65) * 0.55);
           c = mix(c, mix(c * 0.35, vec3(1.0, 0.6, 0.2) * 0.8, 0.55 + uBeat * 0.2), max(body, tail) * uFish.w * 0.85);
+          if (vW.x > uEdge) discard;
+          float lip = smoothstep(uEdge - 1.4, uEdge, vW.x);
+          c = mix(c, uCloud * 1.05, lip * lip * 0.7);
           c = mix(c, wash(LEVEL), smoothstep(24.0, 48.0, vDist));
           gl_FragColor = vec4(c, 1.0);
         }`,
@@ -265,6 +305,110 @@ export function life(uniforms: Uniforms): Scene {
   );
   water.position.z = -12;
   group.add(water);
+
+  // Le voyage vers la face cachée : un voilier descend la rivière, la caméra le suit, et la rivière tombe dans le vide.
+  const EDGE = 15;
+  const curtain = new Mesh(
+    new PlaneGeometry(50, 18).rotateY(-Math.PI / 2),
+    new ShaderMaterial({
+      uniforms: { ...uniforms, uShow: { value: 0 } },
+      transparent: true,
+      depthWrite: false,
+      side: DoubleSide,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv; varying float vDist;
+        void main() {
+          vUv = uv;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vDist = -mv.z;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        ${PAINT}
+        uniform float uShow;
+        varying vec2 vUv; varying float vDist;
+        void main() {
+          // L'eau tombe en filets, et se perd en brume plus bas.
+          float n = noise(vec2(vUv.x * 90.0, vUv.y * 3.0 + uTime * 3.2)) * 0.6 + noise(vec2(vUv.x * 240.0, vUv.y * 8.0 + uTime * 5.5)) * 0.4;
+          float thread = smoothstep(0.55, 0.85, n);
+          vec3 c = mix(mix(uGround, uMiddle, 0.3) * 0.8, uCloud, thread * 0.8 + smoothstep(0.9, 1.0, vUv.y) * 0.5);
+          float a = smoothstep(0.1, 0.85, vUv.y) * (0.2 + thread * 0.7) * smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x) * uShow;
+          c = mix(c, wash(LEVEL), smoothstep(24.0, 48.0, vDist));
+          gl_FragColor = vec4(c, a);
+        }`,
+    }),
+  );
+  curtain.position.set(EDGE, -9, -12);
+  curtain.visible = false;
+  curtain.frustumCulled = false;
+  const curtainShow = (curtain.material as ShaderMaterial).uniforms.uShow;
+  const mist = canvasPlane(uniforms, art.orb, 5, 2.4, { light: true, color: "#ffd0a0" });
+  mist.mesh.position.set(EDGE + 0.2, 0.25, 4.5);
+  (mist.mesh.material as ShaderMaterial).depthTest = false;
+  mist.uAlpha.value = 0;
+  const boat = dim(canvasPlane(uniforms, own.boat, 2.8, 2.8, { anchor: 0 }), 0.6);
+  boat.mesh.visible = false;
+  // Le gouffre sous le bout du monde : une nuit violette pleine d'étoiles, où l'on tombe.
+  const abyss = new Mesh(
+    new BoxGeometry(140, 120, 120),
+    new ShaderMaterial({
+      uniforms: { uTime: uniforms.uTime },
+      // Vue de l'intérieur seulement : depuis la rive, on voit le fond à travers le bord.
+      side: BackSide,
+      vertexShader: /* glsl */ `
+        varying vec3 vW; varying vec3 vN;
+        void main() {
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vW = w.xyz;
+          vN = normal;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        varying vec3 vW; varying vec3 vN;
+        float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+        void main() {
+          vec2 q = abs(vN.y) > 0.5 ? vW.xz : abs(vN.x) > 0.5 ? vW.zy : vW.xy;
+          float deep = smoothstep(-1.0, -40.0, vW.y);
+          vec3 c = mix(vec3(0.29, 0.1, 0.29), vec3(0.04, 0.016, 0.08), deep);
+          c = mix(c, vec3(0.16, 0.055, 0.24), smoothstep(0.0, -12.0, vW.y) * (1.0 - deep));
+          vec2 cell = floor(q * 1.6);
+          float st = step(0.985, h(cell)) * smoothstep(0.35, 0.0, length(fract(q * 1.6) - 0.5));
+          c += vec3(1.0, 0.945, 0.886) * st * (0.4 + 0.6 * h(cell + 7.0)) * smoothstep(-2.0, -10.0, vW.y);
+          c += vec3(1.0, 0.75, 0.48) * 0.25 * exp(-(vW.x - ${EDGE.toFixed(1)}) * 0.25) * smoothstep(-25.0, 0.0, vW.y);
+          // La falaise sous le bord : de la roche sombre, et l'eau qui tombe en filets.
+          if (vN.x < -0.5) {
+            float col = floor(vW.z * 3.0);
+            float thin = smoothstep(0.22, 0.0, abs(fract(vW.z * 3.0) - 0.5));
+            float speed = 4.0 + h(vec2(col, 3.0)) * 5.0;
+            float run = fract(vW.y * 0.08 + uTime * speed * 0.08 + h(vec2(col, 9.0)));
+            float threadW = thin * step(0.6, h(vec2(col, 1.0))) * smoothstep(0.0, 0.6, run) * smoothstep(1.0, 0.85, run);
+            vec3 rock = mix(vec3(0.1, 0.04, 0.12), vec3(0.2, 0.08, 0.2), smoothstep(-30.0, 0.0, vW.y));
+            c = mix(rock, vec3(1.0, 0.86, 0.72), threadW * 0.4 * smoothstep(-40.0, -1.0, vW.y));
+          }
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    }),
+  );
+  abyss.position.set(EDGE + 70.05, -60.1, -30);
+  abyss.visible = false;
+  abyss.frustumCulled = false;
+  group.add(curtain, mist.mesh, boat.mesh, abyss);
+  const voyage = { t: -1, start: 0, x: 0, sent: false, wake: 0, camX: 0, ready: false };
+  // Pour les essais : ?voyage=2.5 fige le voyage à cet instant.
+  const frozen = Number(new URLSearchParams(location.search).get("voyage")) || 0;
+  addEventListener("voyage", () => {
+    if (voyage.t >= 0) return;
+    voyage.t = 0;
+    voyage.ready = false;
+    voyage.sent = false;
+    voyage.wake = 0;
+    edge.value = EDGE;
+    curtain.visible = true;
+    abyss.visible = true;
+    boat.mesh.visible = true;
+    fx("fee", -20);
+  });
 
   // Le ciel : soleil, lune, nuages, arc-en-ciel.
   const sun = canvasPlane(uniforms, art.orb, 18, 18, { light: true, color: "#ffb070" });
@@ -594,6 +738,12 @@ export function life(uniforms: Uniforms): Scene {
     links: spots,
     mood,
     enter(camera: PerspectiveCamera) {
+      voyage.t = -1;
+      edge.value = 999;
+      curtain.visible = false;
+      abyss.visible = false;
+      boat.mesh.visible = false;
+      mist.uAlpha.value = 0;
       camera.position.copy(camBase);
       layout(camera);
       hour();
@@ -642,7 +792,7 @@ export function life(uniforms: Uniforms): Scene {
       };
       const flash = (x: number) => {
         const b = bolts.find((b) => b.t < 0);
-        if (!b) return;
+        if (!b || voyage.t >= 0) return;
         b.t = 0;
         b.p.mesh.position.set(x, -1, rand(-40, -25));
         b.p.mesh.scale.x = Math.random() < 0.5 ? 1 : -1;
@@ -650,7 +800,8 @@ export function life(uniforms: Uniforms): Scene {
         setTimeout(() => fx("tonnerre", -8), rand(150, 900));
       };
       timers.wx -= dt;
-      if (!wx.name && timers.wx <= 0) {
+      // Pendant le voyage, le ciel reste tranquille.
+      if (!wx.name && timers.wx <= 0 && voyage.t < 0) {
         const list = day > 0.5 ? ["tempete", "orage", "trombe", "eclaircie", "brouillard", "averse"] : ["tempete", "orage", "brouillard", "etoiles"];
         // Pour les essais : ?meteo=trombe lance celle-ci en premier.
         const name = forced && !wxLast ? forced : pick(list.filter((k) => k !== wxLast));
@@ -772,7 +923,7 @@ export function life(uniforms: Uniforms): Scene {
       }
       raining = damp(raining, wantRain ? 1 : 0, 0.8, dt);
       if (wantRain && raining < 0.05) thundered = false;
-      if (wantRain && raining > 0.6 && !thundered) {
+      if (wantRain && raining > 0.6 && !thundered && voyage.t < 0) {
         thundered = true;
         strike(0.9);
         fx("tonnerre", -10);
@@ -1434,6 +1585,62 @@ export function life(uniforms: Uniforms): Scene {
       }
       wasHolding = input.holding;
 
+      if (voyage.t >= 0) {
+        // Le voyage : le voilier file vers la droite, la caméra le suit, puis tout bascule dans le vide.
+        voyage.t = frozen || voyage.t + dt;
+        const v = voyage.t;
+        const tan = Math.tan((camera.fov * Math.PI) / 360);
+        const halfW = tan * camera.aspect * (camBase.z - 3.5);
+        if (!voyage.ready) {
+          voyage.ready = true;
+          voyage.start = camBase.x - halfW - 1.6;
+          voyage.camX = camBase.x;
+        }
+        const RUN = 3.8;
+        curtainShow.value = clamp(v / 1.5);
+        // Le crépuscule tombe pendant la descente : on part déjà vers la nuit de la face cachée.
+        mood[1] = 14;
+        mood[2] = clamp(v / RUN) * 0.8;
+        sky.stars = Math.max(sky.stars, clamp(v / RUN));
+        near.mesh.position.x = EDGE - 17;
+        mist.uAlpha.value = clamp(v / 1.5) * 0.22;
+        let bx: number, by: number, roll: number;
+        if (v < RUN) {
+          const u = v / RUN;
+          bx = voyage.start + (EDGE - voyage.start) * (0.5 * u + 0.5 * u * u);
+          by = -0.18 + Math.sin(v * 5) * 0.05;
+          roll = Math.sin(v * 3.3) * 0.07;
+          voyage.wake -= dt;
+          if (voyage.wake <= 0) {
+            voyage.wake = 0.22;
+            ripple(bx - 0.6, 3.5, 0.7);
+          }
+        } else {
+          const f = v - RUN;
+          bx = EDGE + 3 * f;
+          by = -0.18 - 10 * f * f;
+          roll = -Math.min(f * 2.4, 1.4);
+          if (f < dt) {
+            splash(EDGE, 3.5, 14, 1);
+            fx("bourrasque", -10, 0.8);
+          }
+        }
+        boat.mesh.position.set(bx, by, 3.5);
+        boat.mesh.rotation.z = roll;
+        boat.uAlpha.value = clamp((by + 12) / 4);
+        // La caméra : un travelling, puis la chute.
+        const fall = clamp((v - RUN + 0.15) / 1.6);
+        const follow = Math.min(Math.max(bx + 1.2, camBase.x), EDGE - 1.5);
+        voyage.camX = frozen ? (fall > 0 ? EDGE + 1.5 : follow) : damp(voyage.camX, fall > 0 ? EDGE + 1.5 : follow, fall > 0 ? 2.2 : 3, dt);
+        const drop = fall * fall;
+        camera.position.set(voyage.camX, camBase.y - 0.5 * clamp(v / 2) - 16 * drop, camBase.z - 3 * drop);
+        camera.rotation.set(PITCH - 0.06 * clamp(v / 2) - 1.15 * (fall * (2 - fall)), 0, Math.sin(v * 1.3) * 0.01 + fall * 0.08, "YXZ");
+        if (fall > 0.72 && !voyage.sent && !frozen) {
+          voyage.sent = true;
+          dispatchEvent(new Event("abime"));
+        }
+        return;
+      }
       // La caméra respire et suit un peu la main.
       camera.position.set(camBase.x + input.x * 0.35 + Math.sin(time * 0.2) * 0.25, camBase.y + Math.sin(time * 0.33) * 0.08, camBase.z);
       camera.rotation.set(PITCH + input.y * 0.02, -input.x * 0.03, Math.sin(time * 0.4) * 0.006, "YXZ");

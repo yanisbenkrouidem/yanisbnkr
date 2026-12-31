@@ -111,3 +111,9 @@ html, body { margin: 0; height: 100%; background: var(--night); overflow: hidden
 @media (prefers-reduced-motion: reduce) {
   #app.quake .world { animation: none !important; }
 }
+
+/* Le voyage : pendant que le voilier file, on cache le bouton ; puis la nuit tombe d'un coup. */
+.fondu { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 60%, #2a0e3e, #0a0414 70%); transition: opacity 0.45s ease-in; }
+#app.noir .fondu { opacity: 1; transition-duration: 0.45s; }
+#app:not(.noir) .fondu { transition: opacity 0.9s ease-out; }
+#app.voyage .secret { opacity: 0; pointer-events: none; }

@@ -15,6 +15,7 @@ const app = document.querySelector<HTMLElement>("#app")!;
 
 app.innerHTML = `
   <div class="world"></div>
+  <div class="fondu" aria-hidden="true"></div>
   <svg class="filters" aria-hidden="true">
     ${[0, 1, 2, 3, 4].map((s) => `<filter id="boil-${s}"><feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="1" seed="${s}"/><feDisplacementMap in="SourceGraphic" scale="3" xChannelSelector="R" yChannelSelector="G"/></filter>`).join("")}
   </svg>
@@ -106,6 +107,13 @@ let travelling = false;
 const travel = (to: number) => {
   if (travelling || engine.index === to) return;
   travelling = true;
+  if (to === 1) {
+    // Un voilier descend la rivière, et la rivière tombe dans le vide : la suite arrive par l'événement « abime ».
+    app.classList.add("voyage");
+    scene().focus = null;
+    dispatchEvent(new Event("voyage"));
+    return;
+  }
   app.classList.add("quake");
   sound.play("bourrasque", { level: -10, rate: 0.7 });
   ambience.play("tonnerre", -14);
@@ -118,7 +126,19 @@ const travel = (to: number) => {
     travelling = false;
   }, 950);
 };
+addEventListener("abime", () => {
+  app.classList.add("noir");
+  setTimeout(() => {
+    engine.go(1);
+    app.classList.remove("voyage");
+    app.classList.add("away");
+    scene().focus = null;
+    setTimeout(() => app.classList.remove("noir"), 120);
+    travelling = false;
+  }, 480);
+});
 $(".secret").addEventListener("click", () => travel(1));
+if (new URLSearchParams(location.search).has("voyage")) setTimeout(() => travel(1), 300);
 // Pour les essais : ?espace ouvre directement la face cachée.
 if (new URLSearchParams(location.search).has("espace")) {
   engine.go(1);

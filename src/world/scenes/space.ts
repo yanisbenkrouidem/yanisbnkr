@@ -485,45 +485,68 @@ export function space(uniforms: Uniforms): Scene {
         void main() {
           float ph = uPhase;
           // On accélère, on file, puis la lumière du bout nous avale.
-          float speed = smoothstep(0.0, 0.35, ph) * (1.0 - smoothstep(0.7, 0.95, ph) * 0.6);
+          float speed = smoothstep(0.0, 0.35, ph) * (1.0 - smoothstep(0.7, 0.95, ph) * 0.5);
+          float travel = uT * (0.6 + 7.0 * speed);
           vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
-          p += uLook * 0.08 * (1.0 - ph);
-          // Le tunnel serpente un peu.
-          p += vec2(sin(uT * 1.3), cos(uT * 1.1)) * 0.03 * speed;
+          p += uLook * 0.06 * (1.0 - ph);
+          // Le tunnel tourne : le fond se décale, les bords restent, comme un virage qui approche.
+          float r0 = length(p);
+          float z0 = 0.32 / max(r0, 0.002);
+          vec2 bend = vec2(sin(uT * 0.6 + travel * 0.08), cos(uT * 0.45 + travel * 0.06)) * 0.12;
+          p -= bend * (1.0 - smoothstep(0.0, 0.6, r0));
           float r = length(p);
           float a = atan(p.y, p.x);
-          float z = 0.3 / max(r, 0.002);
-          float travel = uT * (1.0 + 9.0 * speed);
-          // Les parois : une matière de lumière qui tourne et se déforme.
-          vec2 tex = vec2(a * 3.0 / 6.2831 + uT * 0.05, z * 0.6 - travel * 0.5);
-          // Le bruit est lu sur un cercle : aucune couture là où l'angle fait le tour.
-          vec2 ring = vec2(cos(a + uT * 0.3), sin(a + uT * 0.3));
-          float n = vnoise(ring * 2.5 + vec2(tex.y * 2.0, 0.0)) * 0.6 + vnoise(ring * 5.0 + vec2(0.0, tex.y * 5.0)) * 0.4;
-          float rings = pow(0.5 + 0.5 * sin(z * 4.0 - travel * 3.0), 6.0);
-          vec3 wall = palette(z * 0.05 + sin(a) * 0.08 + uT * 0.08) * (0.25 + n * 0.9);
-          wall += vec3(1.0, 0.82, 0.63) * rings * 0.5;
-          float depthFade = smoothstep(0.02, 0.45, r);
-          vec3 c = wall * depthFade * (0.6 + 0.4 * speed);
-          // Les traits d'étoiles : chacun sur son rayon, ils filent vers nous.
-          float bins = 140.0;
-          float u = (a / 6.2831 + 0.5) * bins;
-          float id = floor(u);
-          float lane = abs(fract(u) - 0.5) * 2.0;
+          float z = 0.32 / max(r, 0.002);
+          float v = z + travel;
+          float u = a / 6.2831 + 0.5;
+          vec2 ring = vec2(cos(a), sin(a));
+
+          // Les parois : des panneaux bombés, séparés par des joints sombres.
+          float panels = 18.0;
+          float pu = fract(u * panels);
+          float bulge = 0.55 + 0.45 * sin(pu * 3.1416);
+          float joint = smoothstep(0.0, 0.05, pu) * smoothstep(1.0, 0.95, pu);
+          float seg = fract(v * 0.5);
+          float plate = smoothstep(0.0, 0.03, seg) * smoothstep(1.0, 0.97, seg);
+          float n = vnoise(ring * 3.0 + vec2(v * 0.9, -v * 0.6)) * 0.6 + vnoise(ring * 9.0 + vec2(v * 2.3, v * 1.7)) * 0.4;
+          // La lumière vient du haut du tunnel et du bout.
+          float top = 0.6 + 0.4 * sin(a + 1.2);
+          vec3 wall = mix(vec3(0.07, 0.03, 0.13), palette(0.18 + n * 0.25 + v * 0.01), 0.55);
+          wall *= bulge * top * (0.55 + 0.45 * joint * plate) * (0.75 + n * 0.5);
+
+          // Les arceaux de lumière : fins, ils défilent et se resserrent au loin.
+          float dv = fwidth(v);
+          float fr = abs(fract(v * 0.5) - 0.5) * 2.0;
+          float rib = 1.0 - smoothstep(0.0, 0.06 + dv * 1.5 + speed * 0.1, 1.0 - fr);
+          float which = floor(v * 0.5);
+          float hot = step(0.66, hash(which));
+          vec3 ribCol = mix(vec3(1.0, 0.62, 0.42), vec3(1.0, 0.85, 0.6), hash(which + 3.0));
+          wall += ribCol * rib * (0.35 + hot * 1.1) * (0.6 + 0.4 * top);
+          // Des lignes de guidage qui courent le long des parois.
+          float rail = (1.0 - smoothstep(0.0, 0.012, abs(fract(u * 4.0 + 0.125) - 0.5) - 0.488));
+          float pulse = pow(fract(v * 0.15 - uT * 0.2), 8.0);
+          wall += vec3(1.0, 0.45, 0.4) * rail * (0.15 + pulse * 1.4);
+
+          // La profondeur : le loin se perd dans la lumière d'or du bout.
+          float fog = exp(-max(z - 0.35, 0.0) * 0.16);
+          vec3 endLight = mix(vec3(1.0, 0.75, 0.48), vec3(1.0, 0.945, 0.886), smoothstep(0.0, 0.08, 0.1 - r));
+          vec3 c = mix(endLight * 0.9, wall, fog);
+          // Les poussières collées aux parois, étirées par la vitesse.
+          float bins = 90.0;
+          float id = floor(u * bins);
           float h = hash(id);
-          float pos = fract(h * 13.0 + travel * (0.25 + h * 0.35) * 0.4);
-          float head = 1.0 / max(r * 3.0, 0.02);
-          float streak = 0.0;
-          float along = fract(z * (0.4 + h * 0.4) - travel * (0.6 + h));
-          float line = smoothstep(0.75, 1.0, along) * smoothstep(1.0, 0.25, lane) * step(0.45, h);
-          c += vec3(1.0, 0.92, 0.84) * line * (0.4 + 1.6 * speed) * smoothstep(0.05, 0.3, r) + streak;
-          // La lumière du bout : un cœur blanc qui grandit et remplit tout à la fin.
-          float open = smoothstep(0.62, 0.92, ph);
-          float core = exp(-r * mix(9.0, 0.6, open));
-          c += vec3(1.0, 0.945, 0.886) * core * (0.6 + 2.5 * open);
-          // Un léger décalage de couleur sur les bords, comme une vraie lentille.
-          c.r += c.r * 0.12 * r; c.b += c.b * 0.06 * r;
-          c *= 1.0 - smoothstep(0.55, 1.1, r) * 0.55;
-          // On entre en fondu, on sort par la lumière.
+          float lane = abs(fract(u * bins) - 0.5) * 2.0;
+          float along = fract(z * (0.2 + h * 0.2) - travel * (0.3 + h * 0.3) * 0.5 + h * 7.0);
+          float dust = smoothstep(1.0 - 0.06 - speed * 0.25, 1.0, along) * smoothstep(1.0, 0.3, lane) * step(0.82, h);
+          c += vec3(1.0, 0.93, 0.85) * dust * (0.3 + speed) * fog;
+
+          // La lumière du bout grandit et remplit tout à la fin.
+          float open = smoothstep(0.6, 0.92, ph);
+          float core = exp(-r * mix(14.0, 0.7, open));
+          c += vec3(1.0, 0.945, 0.886) * core * (0.35 + 2.6 * open);
+          // Bords de lentille et vignette.
+          c.r += c.r * 0.1 * r;
+          c *= 1.0 - smoothstep(0.5, 1.1, r) * 0.6;
           float alpha = smoothstep(0.0, 0.08, ph) * (1.0 - smoothstep(0.88, 1.0, ph));
           gl_FragColor = vec4(c, alpha);
         }`,
@@ -554,6 +577,8 @@ export function space(uniforms: Uniforms): Scene {
     return v.set(camBase.x + nx * tan * camera.aspect * d, camBase.y + ny * tan * d, z);
   };
   let warp = 0;
+  /** L'arrivée : on tombe depuis la rivière, de haut en bas, et tout se pose. */
+  let fall = 0;
   const test = new URLSearchParams(location.search).get("espace");
   let narrow = false;
   const camBase = new Vector3(0, 1.2, 9);
@@ -571,7 +596,8 @@ export function space(uniforms: Uniforms): Scene {
     mood: [14, 15, 0.35],
     enter(camera: PerspectiveCamera) {
       // Pour les essais : ?espace=calme arrive sans le tunnel, ?espace=tunnel reste dedans.
-      warp = test === "calme" ? 0 : 1;
+      warp = test === "tunnel" ? 1 : 0;
+      fall = test === "calme" ? 0 : 1;
       warpT = 0;
       camera.position.copy(camBase);
       camera.rotation.set(0, 0, 0, "YXZ");
@@ -593,7 +619,10 @@ export function space(uniforms: Uniforms): Scene {
       tunnelU.uAspect.value = camera.aspect;
       tunnelU.uLook.value.set(input.x, input.y);
       tunnel.visible = warp > 0.001;
-      const arrive = clamp((phase - 0.82) / 0.18);
+      const fell = fall;
+      fall = Math.max(fall - dt / 2.8, 0);
+      if (fell > 0.25 && fall <= 0.25) bubbles.forEach((bb) => (bb.pop = 1));
+      const arrive = Math.min(clamp((phase - 0.82) / 0.18), clamp(1 - fall * 1.4));
 
       // Le cadre : le soleil en haut à gauche, la galaxie au loin à droite, la nébuleuse en diagonale.
       place(SUN, narrow ? -1 : -0.92, narrow ? 0.98 : 0.9, -75, camera);
@@ -856,8 +885,9 @@ export function space(uniforms: Uniforms): Scene {
 
       // La caméra flotte, et tremble un peu pendant le tunnel.
       const shake = Math.sin(clamp(phase) * Math.PI) * 0.12 * (warp > 0 ? 1 : 0);
-      camera.position.set(camBase.x + input.x * 0.6 + Math.sin(time * 0.25) * 0.4 + rand(-shake, shake), camBase.y + Math.sin(time * 0.31) * 0.2 + rand(-shake, shake), camBase.z);
-      camera.rotation.set(-0.03 + input.y * 0.03, -input.x * 0.05, Math.sin(time * 0.3) * 0.02 + (1 - arrive) * Math.sin(time * 2) * 0.04, "YXZ");
+      const high = fall * fall * (3 - 2 * fall);
+      camera.position.set(camBase.x + input.x * 0.6 + Math.sin(time * 0.25) * 0.4 + rand(-shake, shake), camBase.y + Math.sin(time * 0.31) * 0.2 + rand(-shake, shake) + 22 * high, camBase.z + 4 * high);
+      camera.rotation.set(-0.03 + input.y * 0.03 - 1.1 * high, -input.x * 0.05, Math.sin(time * 0.3) * 0.02 + (1 - arrive) * Math.sin(time * 2) * 0.04, "YXZ");
     },
     leave() {},
   };

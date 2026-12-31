@@ -258,8 +258,9 @@ function paintSpace() {
         pad.arc(256, 256, 236, 0, Math.PI * 2);
         inside(b, pad, () => fill(b, 0, 0, 512, 512, "#d8ccb4", "#fff8ea", { angle: 0.6 }));
         ctx.save();
-        ctx.translate(256, 206);
-        ctx.scale(0.72, 0.72);
+        // Sans le nom, le logo est centré ; avec, il remonte pour lui faire de la place, comme sur la rivière.
+        ctx.translate(256, named ? 206 : 256);
+        ctx.scale(named ? 0.72 : 0.82, named ? 0.72 : 0.82);
         ctx.translate(-256, -256);
         const box = new Path2D();
         box.roundRect(106, 106, 300, 300, 70);
@@ -564,9 +565,12 @@ export function space(uniforms: Uniforms): Scene {
     const rays = add(canvasPlane(uniforms, art.rays, 5.4, 5.4, { light: true, color: COLORS[i][0] }));
     const halo = add(canvasPlane(uniforms, art.halo, 3.8, 3.8, { light: true }));
     const orbit = add(canvasPlane(uniforms, own.ring, 5.4, 1.3));
-    const pad = add(canvasPlane(uniforms, own.bubble(kind, true), 2.2, 2.2));
+    const pad = add(canvasPlane(uniforms, own.bubble(kind, false), 2.2, 2.2));
+    // Le nom n'apparaît qu'au survol.
+    const named = add(canvasPlane(uniforms, own.bubble(kind, true), 2.2, 2.2));
+    named.uAlpha.value = 0;
     const moonlet = add(canvasPlane(uniforms, art.drop, 0.5, 0.5, { light: true, color: COLORS[i][1] }));
-    return { rays, halo, pad, orbit, moonlet, hover: 0, pop: 0 };
+    return { rays, halo, pad, named, orbit, moonlet, hover: 0, pop: 0 };
   });
 
   /** Le point de la scène qui tombe à l'endroit (nx, ny) de l'écran, à la profondeur z. */
@@ -848,7 +852,12 @@ export function space(uniforms: Uniforms): Scene {
         bb.pad.mesh.position.set(at.x, y, at.z);
         bb.pad.mesh.scale.setScalar(s);
         bb.pad.mesh.rotation.z = Math.sin(time * 0.9 + i * 2) * 0.08;
-        bb.pad.uAlpha.value = arrive;
+        bb.pad.uAlpha.value = arrive * (1 - bb.hover);
+        bb.named.mesh.position.set(at.x, y, at.z + 0.01);
+        bb.named.mesh.scale.copy(bb.pad.mesh.scale);
+        bb.named.mesh.rotation.copy(bb.pad.mesh.rotation);
+        bb.named.uAlpha.value = arrive * bb.hover;
+        bb.named.mesh.visible = bb.hover > 0.01;
         bb.halo.mesh.position.set(at.x, y, at.z - 0.05);
         bb.halo.uAlpha.value = (0.45 + bb.hover * 0.4) * arrive;
         bb.rays.mesh.position.set(at.x, y, at.z - 0.1);

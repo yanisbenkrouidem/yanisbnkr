@@ -180,7 +180,6 @@ addEventListener("pointerup", release);
 addEventListener("pointercancel", release);
 addEventListener("blur", release);
 
-let wasPlaying = false;
 const button = $(".sound");
 let last = performance.now();
 const frame = (now: number) => {
@@ -194,13 +193,6 @@ const frame = (now: number) => {
     sound.play("etincelles", { level: -16 });
   }
   const on = sound.playing && !muted;
-  if (sound.playing && !wasPlaying) {
-    // Le son arrive : l'icône s'éveille d'une vague de lumière.
-    button.classList.remove("awake");
-    void button.offsetWidth;
-    button.classList.add("awake");
-  }
-  wasPlaying = sound.playing;
   button.classList.toggle("off", !on);
   button.setAttribute("aria-pressed", String(on));
   app.style.setProperty("--beat", beat.toFixed(3));

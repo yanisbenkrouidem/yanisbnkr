@@ -81,10 +81,6 @@ html, body { margin: 0; height: 100%; background: var(--night); overflow: hidden
 @keyframes cry { from { opacity: 0; scale: 0.6; translate: 0 14px; } }
 
 
-/* Une vague de lumière quand le son se réveille. */
-.sound::before { content: ""; position: absolute; left: 50%; top: 50%; width: 2.6rem; height: 2.6rem; margin: -1.3rem 0 0 -1.3rem; border: 2px solid #fff1e2; border-radius: 50%; opacity: 0; pointer-events: none; }
-.sound.awake::before { animation: wake 1s ease-out; }
-@keyframes wake { from { opacity: 0.9; scale: 0.6; border-width: 4px; } to { opacity: 0; scale: 2.6; border-width: 1px; } }
 
 /* Ma face cachée : écrit à la main dans le saule, en haut à droite. Dans l'espace, le retour prend sa place. */
 .secret, .back { position: absolute; z-index: 3; right: 0.6rem; top: calc(0.75rem + var(--top)); padding: 0.6rem 0.7rem; font-size: 1.05em; letter-spacing: 0.04em; filter: drop-shadow(0 0 8px #000c); transition: opacity 0.25s ease-out; }

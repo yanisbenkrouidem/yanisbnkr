@@ -43,6 +43,21 @@ const planet = (seed: number, dark: string, light: string, bands: [string, strin
   });
 const d0 = (c: string) => c;
 
+/** Éteint doucement une toile vers ses bords : jamais de cadre visible. */
+const soften = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(w / 2, h / 2);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  g.addColorStop(0, "rgba(0,0,0,1)");
+  g.addColorStop(0.55, "rgba(0,0,0,0.8)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+};
+
 /** Une nébuleuse : des nuages de couleur peints en couches de lumière. */
 const nebula = (seed: number, colors: string[]) =>
   canvasTexture(1024, 1024, seed, (b) => {
@@ -51,31 +66,27 @@ const nebula = (seed: number, colors: string[]) =>
       const r = Math.pow(b.r(), 0.7) * 380;
       glow(b, 512 + Math.cos(a) * r, 512 + Math.sin(a) * r * 0.7, 80 + b.r() * 220, colors[Math.floor(b.r() * colors.length)], 0.18 + b.r() * 0.22);
     }
-    for (let i = 0; i < 26; i++) {
-      const a = b.r() * Math.PI * 2;
-      const r = b.r() * 300;
-      dab(b, 512 + Math.cos(a) * r, 512 + Math.sin(a) * r * 0.7, 30 + b.r() * 80, 10 + b.r() * 30, "#000000", colors[0], { light: [0, 0.25], dry: 0.8 });
-    }
-    for (let i = 0; i < 260; i++) glow(b, b.r() * 1024, b.r() * 1024, 2 + b.r() * 5, "#ffffff", 0.5 + b.r() * 0.5);
+    for (let i = 0; i < 260; i++) glow(b, b.r() * 1024, b.r() * 1024, 2 + b.r() * 5, "#fff1e2", 0.5 + b.r() * 0.5);
+    soften(b.ctx, 1024, 1024);
   });
 
 function paintSpace() {
   return {
-    nebulaA: nebula(830, ["#ff3a8a", "#8a3aff", "#ff8a5a", "#5a2aaa"]),
-    nebulaB: nebula(831, ["#2ad0ff", "#3a6aff", "#2affc8", "#1a3a8a"]),
-    nebulaC: nebula(832, ["#ffb03a", "#ff5a3a", "#c83aff"]),
+    nebulaA: nebula(830, ["#ff5a7a", "#6a2a7a", "#ff7a4a", "#3a1660"]),
+    nebulaB: nebula(831, ["#3a74c4", "#6a2a7a", "#b07ac8", "#1a0c3a"]),
+    nebulaC: nebula(832, ["#ffc07a", "#ff7a4a", "#b07ac8"]),
     milky: canvasTexture(2048, 512, 833, (b) => {
-      glow(b, 1024, 256, 900, "#9ab0ff", 0.12);
-      for (let i = 0; i < 40; i++) glow(b, b.r() * 2048, 256 + (b.r() - 0.5) * 200, 60 + b.r() * 160, i % 3 ? "#c8d0ff" : "#ffd0e8", 0.08 + b.r() * 0.1);
+      glow(b, 1024, 256, 900, "#b8a8e0", 0.12);
+      for (let i = 0; i < 40; i++) glow(b, b.r() * 2048, 256 + (b.r() - 0.5) * 200, 60 + b.r() * 160, i % 3 ? "#e8d8f0" : "#ffd0a0", 0.08 + b.r() * 0.1);
       for (let i = 0; i < 5000; i++) {
         const y = 256 + (b.r() + b.r() + b.r() - 1.5) * 170;
         b.ctx.fillStyle = `rgba(255,255,255,${0.2 + b.r() * 0.8})`;
         b.ctx.fillRect(b.r() * 2048, y, 1 + b.r() * 2, 1 + b.r() * 2);
       }
-      for (let i = 0; i < 30; i++) dab(b, b.r() * 2048, 256 + (b.r() - 0.5) * 60, 60 + b.r() * 120, 6 + b.r() * 14, "#000000", "#101020", { light: [0, 0.1] });
+      soften(b.ctx, 2048, 512);
     }),
     galaxy: canvasTexture(1024, 1024, 834, (b) => {
-      glow(b, 512, 512, 500, "#a080ff", 0.25);
+      glow(b, 512, 512, 500, "#b07ac8", 0.25);
       for (let arm = 0; arm < 3; arm++) {
         for (let i = 0; i < 900; i++) {
           const t = b.r() * 4.2;
@@ -83,13 +94,14 @@ function paintSpace() {
           const r = 30 + t * 100 + (b.r() - 0.5) * 40;
           const x = 512 + Math.cos(a) * r;
           const y = 512 + Math.sin(a) * r;
-          if (i % 7 === 0) glow(b, x, y, 14 + b.r() * 24, b.r() < 0.5 ? "#c8b0ff" : "#ffc8e8", 0.3);
+          if (i % 7 === 0) glow(b, x, y, 14 + b.r() * 24, b.r() < 0.5 ? "#e8c8f0" : "#ffd0a0", 0.3);
           b.ctx.fillStyle = `rgba(255,255,255,${0.3 + b.r() * 0.7})`;
           b.ctx.fillRect(x, y, 1.5 + b.r() * 2, 1.5 + b.r() * 2);
         }
       }
       glow(b, 512, 512, 120, "#fff0d0", 1);
       glow(b, 512, 512, 40, "#ffffff", 1);
+      soften(b.ctx, 1024, 1024);
     }),
     disk: canvasTexture(1024, 1024, 835, (b) => {
       const { ctx } = b;
@@ -137,7 +149,7 @@ function paintSpace() {
       const disc = new Path2D();
       disc.arc(256, 256, 170, 0, Math.PI * 2);
       inside(b, disc, () => {
-        for (let i = 0; i < 16; i++) dab(b, 110 + b.r() * 290, 110 + b.r() * 290, 30 + b.r() * 70, 6 + b.r() * 12, "#d8e4f0", "#ffffff", { light: [0.6, 1] });
+        for (let i = 0; i < 16; i++) dab(b, 110 + b.r() * 290, 110 + b.r() * 290, 30 + b.r() * 70, 6 + b.r() * 12, "#f0e0e0", "#fff1e2", { light: [0.6, 1] });
       });
     }),
     rim: canvasTexture(512, 512, 839, ({ ctx }) => {
@@ -164,18 +176,18 @@ function paintSpace() {
       dab(b, 256, 256, 120, 120, "#ff8a1a", "#fff0a0");
       for (let i = 0; i < 14; i++) dab(b, 190 + b.r() * 130, 190 + b.r() * 130, 14 + b.r() * 18, 10 + b.r() * 14, "#ffc040", "#ffffff", { light: [0.6, 1] });
     }),
-    earth: planet(802, "#0a3a8a", "#3a9aff", [], 0),
+    earth: planet(802, "#1a2a6a", "#3a74c4", [], 0),
     earthLand: canvasTexture(512, 512, 803, (b) => {
       const disc = new Path2D();
       disc.arc(256, 256, 170, 0, Math.PI * 2);
       inside(b, disc, () => {
-        for (let i = 0; i < 9; i++) dab(b, 130 + b.r() * 250, 130 + b.r() * 250, 30 + b.r() * 50, 20 + b.r() * 40, "#1a6a2a", "#5ab04a");
-        for (let i = 0; i < 6; i++) dab(b, 120 + b.r() * 270, 120 + b.r() * 270, 40 + b.r() * 40, 8 + b.r() * 8, "#e8eef8", "#ffffff");
+        for (let i = 0; i < 9; i++) dab(b, 130 + b.r() * 250, 130 + b.r() * 250, 30 + b.r() * 50, 20 + b.r() * 40, "#2a4a3a", "#7a9a6a");
+        for (let i = 0; i < 6; i++) dab(b, 120 + b.r() * 270, 120 + b.r() * 270, 40 + b.r() * 40, 8 + b.r() * 8, "#f0e4e0", "#fff1e2");
       });
     }),
     mars: planet(804, "#7a2a10", "#ff7a3a", [["#a03a18", "#e06a30"]], 6),
     gas: planet(805, "#8a5a2a", "#f0c080", [["#b07a40", "#f8d8a0"], ["#7a4a20", "#c89050"], ["#c08850", "#ffe0b0"]]),
-    ice: planet(806, "#1a5a7a", "#9ae8ff", [["#3a8aaa", "#c8f4ff"]]),
+    ice: planet(806, "#4a3a7a", "#c8b4e8", [["#6a5a9a", "#e8d8f0"]]),
     ring: canvasTexture(1024, 256, 807, ({ ctx }) => {
       ctx.translate(512, 128);
       ctx.scale(1, 0.22);
@@ -198,12 +210,12 @@ function paintSpace() {
       const body = new Path2D("M128 30 C170 80 176 180 172 330 L84 330 C80 180 86 80 128 30 Z");
       inside(b, body, () => fill(b, 70, 20, 120, 320, "#c8c0b8", "#ffffff", { angle: Math.PI / 2 }));
       const nose = new Path2D("M128 30 C150 54 160 80 164 100 L92 100 C96 80 106 54 128 30 Z");
-      inside(b, nose, () => fill(b, 80, 20, 100, 90, "#c01a1a", "#ff4a3a"));
-      dab(b, 128, 170, 26, 26, "#1a3a6a", "#4aa0ff");
-      dab(b, 128, 170, 14, 14, "#8ad0ff", "#e8f8ff");
+      inside(b, nose, () => fill(b, 80, 20, 100, 90, "#c83a3a", "#ff7a4a"));
+      dab(b, 128, 170, 26, 26, "#3a1660", "#b07ac8");
+      dab(b, 128, 170, 14, 14, "#ffd0a0", "#fff1e2");
       for (const s of [-1, 1]) {
         const fin = new Path2D(`M${128 + s * 42} 260 L${128 + s * 78} 350 L${128 + s * 42} 330 Z`);
-        inside(b, fin, () => fill(b, 40, 250, 180, 110, "#a01a1a", "#ff4a3a"));
+        inside(b, fin, () => fill(b, 40, 250, 180, 110, "#a02a3a", "#ff7a4a"));
       }
     }),
     flame: canvasTexture(128, 256, 810, (b) => {
@@ -217,13 +229,13 @@ function paintSpace() {
       line(b, [[176, 130], [224, 90]], 28, "#c8c8c8", "#ffffff");
       dab(b, 128, 160, 58, 70, "#c8c8c8", "#ffffff");
       dab(b, 128, 80, 54, 52, "#c8c8c8", "#ffffff");
-      dab(b, 134, 82, 36, 30, "#1a1a3a", "#5a6aaa");
-      dab(b, 146, 72, 10, 7, "#c8d8ff", "#ffffff");
-      fill(b, 100, 150, 56, 24, "#c01a1a", "#ff4a3a");
+      dab(b, 134, 82, 36, 30, "#1a0c24", "#6a2a7a");
+      dab(b, 146, 72, 10, 7, "#ffd0a0", "#fff1e2");
+      fill(b, 100, 150, 56, 24, "#c83a3a", "#ff7a4a");
     }),
     saucer: canvasTexture(256, 160, 812, (b) => {
-      dab(b, 128, 70, 46, 40, "#4a8a6a", "#bfffe0", { light: [0.4, 1] });
-      dab(b, 128, 100, 116, 28, "#5a5a6a", "#d8d8e8");
+      dab(b, 128, 70, 46, 40, "#6a2a7a", "#e8c8f0", { light: [0.4, 1] });
+      dab(b, 128, 100, 116, 28, "#4a3a5a", "#e8d8e0");
       for (let i = 0; i < 5; i++) dab(b, 50 + i * 39, 104, 8, 6, "#ffd040", "#ffffff");
     }),
     comet: canvasTexture(512, 128, 813, (b) => {
@@ -237,7 +249,7 @@ function paintSpace() {
       b.ctx.lineTo(440, 88);
       b.ctx.closePath();
       b.ctx.fill();
-      glow(b, 450, 64, 60, "#e8f6ff", 1);
+      glow(b, 450, 64, 60, "#fff1e2", 1);
     }),
     bubble: (kind: "linkedin" | "portfolio", named: boolean) =>
       canvasTexture(512, 512, kind === "linkedin" ? 820 : 821, (b) => {
@@ -258,7 +270,7 @@ function paintSpace() {
           const n = new Path2D("M230 214 L268 214 L268 236 C282 214 306 208 326 212 C352 218 362 240 362 272 L362 344 L322 344 L322 280 C322 260 314 250 298 250 C280 250 270 262 270 282 L270 344 L230 344 Z");
           inside(b, n, () => fill(b, 220, 200, 150, 150, "#e8f0ff", "#ffffff"));
         } else {
-          inside(b, box, () => fill(b, 80, 80, 360, 360, "#0a0a12", "#22222e", { angle: 0.4 }));
+          inside(b, box, () => fill(b, 80, 80, 360, 360, "#12081a", "#2a1a34", { angle: 0.4 }));
           if (ybLogo) {
             const s = 220 / Math.max(ybLogo.naturalWidth, ybLogo.naturalHeight);
             const w = ybLogo.naturalWidth * s;
@@ -321,24 +333,25 @@ export function space(uniforms: Uniforms): Scene {
   group.add(holeGroup);
 
   // Le système solaire : le soleil au fond, les planètes qui tournent autour.
-  const sunRays = add(canvasPlane(uniforms, art.rays, 40, 40, { light: true, color: "#ffb040" }));
-  const corona = add(canvasPlane(uniforms, art.rays, 30, 30, { light: true, color: "#ff6a20" }));
+  const sunRays = add(canvasPlane(uniforms, art.rays, 40, 40, { light: true, color: "#ffc07a" }));
+  const corona = add(canvasPlane(uniforms, art.rays, 30, 30, { light: true, color: "#ff7a4a" }));
   const sun = add(canvasPlane(uniforms, own.sun, 22, 22, { light: true }));
   const SUN = new Vector3(-24, 12, -75);
   sunRays.mesh.position.copy(SUN).add(new Vector3(0, 0, -1));
   sun.mesh.position.copy(SUN);
   corona.mesh.position.copy(SUN).add(new Vector3(0, 0, -0.5));
+  // [x, y] à l'écran (de -1 à 1), en large puis en hauteur, et la profondeur.
   const planets = [
-    { tex: own.mars, size: 3, r: 16, speed: 0.22, tilt: 0.25, phase: 1 },
-    { tex: own.earth, size: 4.2, r: 24, speed: 0.16, tilt: 0.2, phase: 3, land: true },
-    { tex: own.gas, size: 8, r: 36, speed: 0.09, tilt: 0.15, phase: 5, ring: true },
-    { tex: own.ice, size: 5, r: 48, speed: 0.06, tilt: 0.12, phase: 2 },
+    { tex: own.mars, size: 3.4, wide: [-0.42, 0.6], tall: [-0.62, 0.78], z: -40, r: 0, speed: 0, tilt: 0, phase: 1 },
+    { tex: own.earth, size: 5, wide: [0.14, 0.78], tall: [0.58, 0.6], z: -46, r: 0, speed: 0, tilt: 0, phase: 3, land: true },
+    { tex: own.ice, size: 6, wide: [0.62, 0.42], tall: [-0.72, 0.42], z: -58, r: 0, speed: 0, tilt: 0, phase: 2 },
+    { tex: own.gas, size: 9, wide: [0.98, -0.9], tall: [0.95, -0.92], z: -6, r: 0, speed: 0, tilt: 0, phase: 5, ring: true },
   ].map((o) => {
     const p = add(canvasPlane(uniforms, o.tex, o.size, o.size));
     const land = o.land ? add(canvasPlane(uniforms, own.earthLand, o.size, o.size)) : null;
     const ring = o.ring ? add(canvasPlane(uniforms, own.ring, o.size * 2.4, o.size * 0.6)) : null;
     if (ring) ring.mesh.rotation.z = 0.25;
-    const rim = add(canvasPlane(uniforms, own.rim, o.size * 1.05, o.size * 1.05, { light: true, color: o.land ? "#6ab8ff" : o.ring ? "#ffd8a0" : o.tex === own.mars ? "#ff8a5a" : "#a8f0ff" }));
+    const rim = add(canvasPlane(uniforms, own.rim, o.size * 1.05, o.size * 1.05, { light: true, color: o.land ? "#8ab0e0" : o.ring ? "#ffd8a0" : o.tex === own.mars ? "#ff8a5a" : "#c8b4e8" }));
     rim.uAlpha.value = 0.5;
     const cloud = o.land ? add(canvasPlane(uniforms, own.clouds, o.size, o.size)) : null;
     const moonP = o.land ? add(canvasPlane(uniforms, own.moon, o.size * 0.3, o.size * 0.3)) : null;
@@ -347,7 +360,7 @@ export function space(uniforms: Uniforms): Scene {
   // L'orbite de chaque planète, en pointillés de lumière.
   const orbitDots = planets.flatMap((o) =>
     Array.from({ length: 48 }, (_, i) => {
-      const d = add(canvasPlane(uniforms, art.drop, 0.35, 0.35, { light: true, color: "#8aa0ff" }));
+      const d = add(canvasPlane(uniforms, art.drop, 0.35, 0.35, { light: true, color: "#c8b4e8" }));
       const a = (i / 48) * Math.PI * 2;
       d.mesh.position.set(SUN.x + Math.cos(a) * o.r, SUN.y + Math.sin(a) * o.r * o.tilt, SUN.z + Math.sin(a) * o.r * 0.5);
       d.uAlpha.value = 0.25;
@@ -357,7 +370,7 @@ export function space(uniforms: Uniforms): Scene {
 
   // Les étoiles qui scintillent, plus près que le fond.
   const stars = Array.from({ length: 90 }, () => {
-    const p = add(canvasPlane(uniforms, art.drop, 0.3, 0.3, { light: true, color: pick(["#ffffff", "#bcd0ff", "#ffe8c0"]) }));
+    const p = add(canvasPlane(uniforms, art.drop, 0.3, 0.3, { light: true, color: pick(["#fff1e2", "#ffd0a0", "#e8d8f0"]) }));
     p.mesh.position.set(rand(-60, 60), rand(-20, 35), rand(-55, -20));
     return { p, phase: rand(0, 6), size: rand(0.6, 2) };
   });
@@ -368,8 +381,9 @@ export function space(uniforms: Uniforms): Scene {
     const r = { p, v: new Vector3(), spin: 0, size: 1 };
     const reset = (first = false) => {
       r.size = rand(0.5, 2.2);
-      const z = rand(-30, 2);
-      r.p.mesh.position.set(first ? rand(-25, 25) : rand(-34, -26), rand(-5, 12), z);
+      const z = rand(-34, -22);
+      r.p.mesh.position.set(first ? rand(-35, 35) : rand(-44, -38), rand(9, 16), z);
+      r.size = rand(0.4, 1.2);
       r.v.set(rand(1, 3.2), rand(-0.4, 0.4), 0);
       r.spin = rand(-1.5, 1.5);
       r.p.mesh.scale.setScalar(r.size);
@@ -390,13 +404,13 @@ export function space(uniforms: Uniforms): Scene {
   const station = add(canvasPlane(uniforms, own.station, 5, 2.5));
   // La poussière d'étoiles, tout près, qui donne la profondeur.
   const dust = Array.from({ length: 50 }, () => {
-    const p = add(canvasPlane(uniforms, art.drop, 0.08, 0.08, { light: true, color: "#cfe0ff" }));
+    const p = add(canvasPlane(uniforms, art.drop, 0.08, 0.08, { light: true, color: "#e8d8f0" }));
     p.mesh.position.set(rand(-8, 8), rand(-4, 6), rand(0, 7));
     return { p, v: rand(0.1, 0.4) };
   });
   // Un clic dans le vide : une étoile explose, une onde de lumière s'étale.
   const waves = [0, 1, 2].map(() => {
-    const p = add(canvasPlane(uniforms, art.ring, 4, 4, { light: true, color: "#bcd0ff" }));
+    const p = add(canvasPlane(uniforms, art.ring, 4, 4, { light: true, color: "#ffd0a0" }));
     p.mesh.visible = false;
     return { p, t: -1 };
   });
@@ -456,7 +470,18 @@ export function space(uniforms: Uniforms): Scene {
           vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
         }
-        vec3 palette(float t) { return 0.5 + 0.5 * cos(6.2831 * (t + vec3(0.62, 0.72, 0.88))); }
+        // Le nuancier du site : nuit violette, prune, rose, corail, or. Rien d'autre.
+        vec3 palette(float t) {
+          t = fract(t);
+          vec3 a = vec3(0.23, 0.09, 0.38), b = vec3(0.42, 0.16, 0.48), c = vec3(1.0, 0.35, 0.48), d = vec3(1.0, 0.48, 0.29), e = vec3(1.0, 0.75, 0.48);
+          float s = t * 4.0;
+          vec3 col = mix(a, b, clamp(s, 0.0, 1.0));
+          col = mix(col, c, clamp(s - 1.0, 0.0, 1.0));
+          col = mix(col, d, clamp(s - 2.0, 0.0, 1.0));
+          col = mix(col, e, clamp(s - 3.0, 0.0, 1.0));
+          // On revient en douceur vers le violet pour boucler sans couture.
+          return mix(col, a, smoothstep(0.85, 1.0, t));
+        }
         void main() {
           float ph = uPhase;
           // On accélère, on file, puis la lumière du bout nous avale.
@@ -471,10 +496,12 @@ export function space(uniforms: Uniforms): Scene {
           float travel = uT * (1.0 + 9.0 * speed);
           // Les parois : une matière de lumière qui tourne et se déforme.
           vec2 tex = vec2(a * 3.0 / 6.2831 + uT * 0.05, z * 0.6 - travel * 0.5);
-          float n = vnoise(tex * vec2(8.0, 2.0)) * 0.6 + vnoise(tex * vec2(16.0, 5.0)) * 0.4;
+          // Le bruit est lu sur un cercle : aucune couture là où l'angle fait le tour.
+          vec2 ring = vec2(cos(a + uT * 0.3), sin(a + uT * 0.3));
+          float n = vnoise(ring * 2.5 + vec2(tex.y * 2.0, 0.0)) * 0.6 + vnoise(ring * 5.0 + vec2(0.0, tex.y * 5.0)) * 0.4;
           float rings = pow(0.5 + 0.5 * sin(z * 4.0 - travel * 3.0), 6.0);
-          vec3 wall = palette(z * 0.05 + a * 0.08 + uT * 0.08) * (0.25 + n * 0.9);
-          wall += vec3(0.7, 0.85, 1.0) * rings * 0.6;
+          vec3 wall = palette(z * 0.05 + sin(a) * 0.08 + uT * 0.08) * (0.25 + n * 0.9);
+          wall += vec3(1.0, 0.82, 0.63) * rings * 0.5;
           float depthFade = smoothstep(0.02, 0.45, r);
           vec3 c = wall * depthFade * (0.6 + 0.4 * speed);
           // Les traits d'étoiles : chacun sur son rayon, ils filent vers nous.
@@ -488,13 +515,13 @@ export function space(uniforms: Uniforms): Scene {
           float streak = 0.0;
           float along = fract(z * (0.4 + h * 0.4) - travel * (0.6 + h));
           float line = smoothstep(0.75, 1.0, along) * smoothstep(1.0, 0.25, lane) * step(0.45, h);
-          c += vec3(0.85, 0.92, 1.0) * line * (0.4 + 1.6 * speed) * smoothstep(0.05, 0.3, r) + streak;
+          c += vec3(1.0, 0.92, 0.84) * line * (0.4 + 1.6 * speed) * smoothstep(0.05, 0.3, r) + streak;
           // La lumière du bout : un cœur blanc qui grandit et remplit tout à la fin.
           float open = smoothstep(0.62, 0.92, ph);
           float core = exp(-r * mix(9.0, 0.6, open));
-          c += vec3(1.0, 0.96, 0.9) * core * (0.6 + 2.5 * open);
+          c += vec3(1.0, 0.945, 0.886) * core * (0.6 + 2.5 * open);
           // Un léger décalage de couleur sur les bords, comme une vraie lentille.
-          c.r += c.r * 0.15 * r; c.b += c.b * 0.2 * r;
+          c.r += c.r * 0.12 * r; c.b += c.b * 0.06 * r;
           c *= 1.0 - smoothstep(0.55, 1.1, r) * 0.55;
           // On entre en fondu, on sort par la lumière.
           float alpha = smoothstep(0.0, 0.08, ph) * (1.0 - smoothstep(0.88, 1.0, ph));
@@ -509,7 +536,7 @@ export function space(uniforms: Uniforms): Scene {
 
   // Les deux bulles : le portfolio et LinkedIn.
   const spots = [new Vector3(-2.2, 1.4, 0), new Vector3(2.2, 1.4, 0)];
-  const COLORS = [["#ffffff", "#ffd070", "#c8b8ff"], ["#1a7ae0", "#ffffff", "#8ac8ff"]];
+  const COLORS = [["#fff1e2", "#ffc07a", "#c8b4e8"], ["#3a74c4", "#fff1e2", "#ffd0a0"]];
   const bubbles = (["portfolio", "linkedin"] as const).map((kind, i) => {
     const rays = add(canvasPlane(uniforms, art.rays, 5.4, 5.4, { light: true, color: COLORS[i][0] }));
     const halo = add(canvasPlane(uniforms, art.halo, 3.8, 3.8, { light: true }));
@@ -519,6 +546,13 @@ export function space(uniforms: Uniforms): Scene {
     return { rays, halo, pad, orbit, moonlet, hover: 0, pop: 0 };
   });
 
+  /** Le point de la scène qui tombe à l'endroit (nx, ny) de l'écran, à la profondeur z. */
+  const spot = new Vector3();
+  const place = (v: Vector3, nx: number, ny: number, z: number, camera: PerspectiveCamera) => {
+    const tan = Math.tan((camera.fov * Math.PI) / 360);
+    const d = camBase.z - z;
+    return v.set(camBase.x + nx * tan * camera.aspect * d, camBase.y + ny * tan * d, z);
+  };
   let warp = 0;
   const test = new URLSearchParams(location.search).get("espace");
   let narrow = false;
@@ -534,7 +568,7 @@ export function space(uniforms: Uniforms): Scene {
     progress: 0,
     target: spots[0],
     links: spots,
-    mood: [2, 9, 0.3],
+    mood: [14, 15, 0.35],
     enter(camera: PerspectiveCamera) {
       // Pour les essais : ?espace=calme arrive sans le tunnel, ?espace=tunnel reste dedans.
       warp = test === "calme" ? 0 : 1;
@@ -546,8 +580,8 @@ export function space(uniforms: Uniforms): Scene {
     update(dt, time, beat, input, camera) {
       const scene = this as Scene & { focus?: number | null };
       narrow = camera.aspect < 1;
-      spots[0].set(narrow ? -1.25 : -2.3, narrow ? 2.4 : 1.3, 0);
-      spots[1].set(narrow ? 1.25 : 2.3, narrow ? 0.2 : 1.3, 0);
+      place(spots[0], narrow ? 0 : -0.3, narrow ? 0.2 : -0.02, 0, camera);
+      place(spots[1], narrow ? 0 : 0.3, narrow ? -0.3 : -0.02, 0, camera);
       const size = narrow ? 0.75 : 1;
 
       // Le tunnel : on fonce, puis tout ralentit et le système solaire apparaît.
@@ -561,17 +595,28 @@ export function space(uniforms: Uniforms): Scene {
       tunnel.visible = warp > 0.001;
       const arrive = clamp((phase - 0.82) / 0.18);
 
+      // Le cadre : le soleil en haut à gauche, la galaxie au loin à droite, la nébuleuse en diagonale.
+      place(SUN, narrow ? -1 : -0.92, narrow ? 0.98 : 0.9, -75, camera);
+      sun.mesh.position.copy(SUN);
+      sunRays.mesh.position.copy(SUN).add(new Vector3(0, 0, -1));
+      corona.mesh.position.copy(SUN).add(new Vector3(0, 0, -0.5));
+      place(galaxy.mesh.position, narrow ? -0.1 : 0.8, narrow ? 0.92 : 0.74, -110, camera);
+      place(nebulae[0].p.mesh.position, narrow ? -0.4 : -0.5, narrow ? 0.5 : 0.35, -125, camera);
+      place(nebulae[1].p.mesh.position, narrow ? 0.4 : 0.55, narrow ? -0.45 : -0.4, -130, camera);
+      nebulae[2].p.mesh.visible = false;
+      milky.mesh.position.set(0, camBase.y, -150);
+
       // Le soleil respire, les planètes tournent.
       sun.mesh.scale.setScalar(1 + Math.sin(time * 1.3) * 0.03 + beat * 0.04);
       sunRays.mesh.rotation.z += dt * 0.08;
       sun.uAlpha.value = arrive;
       sunRays.uAlpha.value = arrive * 0.7;
       for (const o of planets) {
-        const a = o.phase + time * o.speed;
-        const x = SUN.x + Math.cos(a) * o.r;
-        const y = SUN.y + Math.sin(a) * o.r * o.tilt;
-        const z = SUN.z + Math.sin(a) * o.r * 0.5;
+        const [nx, ny] = narrow ? o.tall : o.wide;
+        place(spot, nx + Math.sin(time * 0.05 + o.phase) * 0.02, ny + Math.cos(time * 0.07 + o.phase) * 0.015, o.z, camera);
+        const { x, y, z } = spot;
         o.p.mesh.position.set(x, y, z);
+        o.p.mesh.rotation.z = Math.sin(time * 0.1 + o.phase) * 0.05;
         o.p.uAlpha.value = arrive;
         if (o.land) {
           o.land.mesh.position.set(x, y, z + 0.01);
@@ -601,14 +646,22 @@ export function space(uniforms: Uniforms): Scene {
         s.p.mesh.scale.setScalar(s.size);
       }
 
-      // Les astéroïdes.
-      for (const r of rocks) {
-        r.p.mesh.position.addScaledVector(r.v, dt);
-        r.p.mesh.rotation.z += r.spin * dt;
+      // Les astéroïdes : un amas tout près en bas à gauche, qui tourne lentement ; les autres passent loin derrière.
+      rocks.forEach((r, i) => {
         r.p.uAlpha.value = arrive;
-        r.p.uGlow.value = -0.2;
-        if (r.p.mesh.position.x > 34) r.reset();
-      }
+        r.p.mesh.rotation.z += r.spin * dt * 0.3;
+        if (i < 6) {
+          const cx = (narrow ? -0.7 : -0.78) + (i % 3) * 0.16 + Math.sin(time * 0.2 + i) * 0.01;
+          const cy = (narrow ? -0.78 : -0.72) - Math.floor(i / 3) * 0.2 + Math.cos(time * 0.25 + i) * 0.015;
+          place(r.p.mesh.position, cx, cy, 2 + (i % 3), camera);
+          r.p.mesh.scale.setScalar([1.6, 0.8, 0.5, 1.1, 2.2, 0.7][i] * (narrow ? 0.7 : 1));
+          r.p.uGlow.value = -0.55;
+        } else {
+          r.p.mesh.position.addScaledVector(r.v, dt * 0.5);
+          r.p.uGlow.value = -0.3;
+          if (r.p.mesh.position.x > 40) r.reset();
+        }
+      });
 
       // Le fond respire : nébuleuses qui tournent, galaxie qui pivote, trou noir qui aspire.
       milky.uAlpha.value = 0.8 * arrive;
@@ -626,6 +679,11 @@ export function space(uniforms: Uniforms): Scene {
       corona.mesh.rotation.z -= dt * 0.05;
       corona.mesh.scale.setScalar(1 + Math.sin(time * 0.7) * 0.08);
       corona.uAlpha.value = arrive * 0.5;
+      // Ce qui encombrait le cadre reste rangé.
+      holeGroup.visible = false;
+      station.mesh.visible = false;
+      for (const r of belt) r.p.mesh.visible = false;
+      for (const d of orbitDots) d.mesh.visible = false;
 
       for (const r of belt) {
         r.a += dt * 0.03;
@@ -654,7 +712,7 @@ export function space(uniforms: Uniforms): Scene {
         for (let i = 0; i < 30; i++) {
           const a = (i / 30) * Math.PI * 2;
           const v = rand(2, 5);
-          emit(px, py, -3, Math.cos(a) * v, Math.sin(a) * v, rand(-1, 1), pick(["#ffffff", "#bcd0ff", "#ffe8c0", "#ffb0d8"]), rand(0.6, 1.4), 0.9);
+          emit(px, py, -3, Math.cos(a) * v, Math.sin(a) * v, rand(-1, 1), pick(["#fff1e2", "#ffd0a0", "#ffc07a", "#c8b4e8"]), rand(0.6, 1.4), 0.9);
         }
         fx("etincelles", -18, 0.7);
       }
@@ -710,7 +768,7 @@ export function space(uniforms: Uniforms): Scene {
       }
 
       // L'astronaute qui flotte en tournant doucement.
-      astronaut.mesh.position.set((narrow ? 2 : 6.5) + Math.sin(time * 0.3) * 1.2, 4.2 + Math.sin(time * 0.5) * 0.6, -6);
+      place(astronaut.mesh.position, (narrow ? 0.55 : 0.66) + Math.sin(time * 0.2) * 0.04, (narrow ? -0.62 : 0.06) + Math.sin(time * 0.33) * 0.05, -6, camera);
       astronaut.mesh.rotation.z = time * 0.25;
       astronaut.uAlpha.value = arrive;
 
@@ -726,7 +784,7 @@ export function space(uniforms: Uniforms): Scene {
         saucer.mesh.visible = true;
         saucer.mesh.position.set(saucerS.dir * (-22 + saucerS.t * 44), saucerS.y + Math.sin(saucerS.t * 30) * 0.8, -12);
         saucer.mesh.rotation.z = Math.sin(saucerS.t * 30) * 0.15;
-        if (Math.random() < dt * 10) emit(saucer.mesh.position.x, saucer.mesh.position.y - 0.5, -12, 0, -1.2, 0, "#bfffe0", 0.8, 1.5);
+        if (Math.random() < dt * 10) emit(saucer.mesh.position.x, saucer.mesh.position.y - 0.5, -12, 0, -1.2, 0, "#e8c8f0", 0.8, 1.5);
         if (saucerS.t >= 1) {
           saucerS.t = -1;
           saucer.mesh.visible = false;
@@ -771,10 +829,10 @@ export function space(uniforms: Uniforms): Scene {
         bb.orbit.mesh.position.set(at.x, y, at.z - 0.02);
         bb.orbit.mesh.rotation.z = (i ? -0.3 : 0.3) + Math.sin(time * 0.4 + i) * 0.05;
         bb.orbit.mesh.scale.setScalar(s);
-        bb.orbit.uAlpha.value = 0.5 * arrive;
+        bb.orbit.mesh.visible = false;
         const m = time * (1.2 + i * 0.3) + i * 3;
         const front = Math.sin(m) > 0;
-        bb.moonlet.mesh.position.set(at.x + Math.cos(m) * 2.5 * s * Math.cos(bb.orbit.mesh.rotation.z), y + Math.cos(m) * 2.5 * s * Math.sin(bb.orbit.mesh.rotation.z) + Math.sin(m) * 0.55 * s, at.z + (front ? 0.3 : -0.3));
+        bb.moonlet.mesh.position.set(at.x + Math.cos(m) * 1.55 * s, y + Math.sin(m) * 0.45 * s, at.z + (front ? 0.3 : -0.3));
         bb.moonlet.uAlpha.value = arrive;
         if (Math.random() < dt * 3 * arrive) {
           const a = rand(0, Math.PI * 2);

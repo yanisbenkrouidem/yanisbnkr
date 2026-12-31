@@ -42,6 +42,9 @@ const PALETTES: Palette[] = [
   // Le plein jour de la rivière vivante : le matin, puis midi
   { top: "#3a74c4", horizon: "#c8e0ea", ground: "#1a3436", cloud: "#ffffff", ink: "#0a1a24" },
   { top: "#4a8ad8", horizon: "#e4eedc", ground: "#203c34", cloud: "#fff8e0", ink: "#0a1a24" },
+  // La face cachée : la nuit violette du couchant, avec la même lumière d'or que la rivière
+  { top: "#0a0414", horizon: "#2a0e3e", ground: "#06030c", cloud: "#ffc07a", ink: "#08040e" },
+  { top: "#140820", horizon: "#4a1a4a", ground: "#0a0410", cloud: "#ffd0a0", ink: "#0a050e" },
 ];
 export const SCENES = 6;
 export const FINALE = SCENES;

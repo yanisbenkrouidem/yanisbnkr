@@ -196,7 +196,8 @@ export class Engine {
   begin() {
     if (this.phase !== "start") return;
     this.phase = this.index >= SCENES ? "finale" : "playing";
-    this.flash = 0.7;
+    // Pour les essais : ?net arrive sans l'éclair.
+    this.flash = new URLSearchParams(location.search).has("net") ? 0 : 0.7;
   }
 
   /** Le lien est vu : on part vers le monde suivant. */

@@ -403,9 +403,6 @@ export function life(uniforms: Uniforms): Scene {
     voyage.ready = false;
     voyage.sent = false;
     voyage.wake = 0;
-    edge.value = EDGE;
-    curtain.visible = true;
-    abyss.visible = true;
     boat.mesh.visible = true;
     fx("fee", -20);
   });
@@ -1602,8 +1599,6 @@ export function life(uniforms: Uniforms): Scene {
         mood[1] = 14;
         mood[2] = clamp(v / RUN) * 0.8;
         sky.stars = Math.max(sky.stars, clamp(v / RUN));
-        near.mesh.position.x = EDGE - 17;
-        mist.uAlpha.value = clamp(v / 1.5) * 0.22;
         let bx: number, by: number, roll: number;
         if (v < RUN) {
           const u = v / RUN;

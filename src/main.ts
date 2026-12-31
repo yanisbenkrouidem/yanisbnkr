@@ -24,7 +24,6 @@ app.innerHTML = `
   <p class="subtitle boil" aria-live="polite" hidden></p>
   <button class="secret boil" type="button">${t(UI.hidden)}</button>
   <button class="back boil" type="button">${t(UI.back)}</button>
-  <p class="hello" aria-hidden="true"><svg viewBox="0 0 60 24"><path d="M56 13C42 10 26 11 8 12M16 4C12 7 9 10 6 12C9 14 13 17 16 20"/></svg><span class="boil">${t(UI.hello)}</span></p>
   <button class="sound off" type="button" aria-label="${t(UI.sound)}" aria-pressed="false">
     <svg class="boil" viewBox="0 0 20 20" aria-hidden="true">
       <g class="sound-bars">${[3, 10, 17].map((x) => `<path d="M${x} 3C${x + 0.4} 8 ${x - 0.4} 13 ${x} 17.5"/>`).join("")}</g>
@@ -119,11 +118,6 @@ const travel = (to: number) => {
     travelling = false;
   }, 950);
 };
-// Le mot d'accueil s'en va de lui-même, ou dès qu'on touche au son.
-const hello = $(".hello");
-const byeHello = () => hello.remove();
-setTimeout(byeHello, 8400);
-$(".sound").addEventListener("click", byeHello);
 $(".secret").addEventListener("click", () => travel(1));
 // Pour les essais : ?espace ouvre directement la face cachée.
 if (new URLSearchParams(location.search).has("espace")) {

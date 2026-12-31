@@ -99,7 +99,6 @@ export const UI = {
   sound: { fr: "Son", en: "Sound" },
   hidden: { fr: "Ma face cachée", en: "My hidden side" },
   back: { fr: "Retour sur Terre", en: "Back to Earth" },
-  hello: { fr: "Pour te mettre bien, clique ici", en: "To get in the mood, click here" },
   turnOn: { fr: "Active le son si tu veux", en: "Turn the sound on if you like" },
   again: { fr: "Refaire le voyage", en: "Take the trip again" },
   finale: { fr: "Tout est là", en: "Everything is here" },

@@ -1,3 +1,4 @@
+import { LINKS } from "../../content";
 import { canvasTexture, dab, fill, glow, inside, line, type Brush } from "../art";
 
 /**
@@ -89,6 +90,12 @@ function logoTexture(id: string, seed: number, named: boolean) {
       stroke((c) => { c.moveTo(178, 172); c.lineTo(334, 340); }, "#f4f0ea", 40);
       stroke((c) => { c.moveTo(178, 172); c.lineTo(334, 340); }, "#050505", 12);
       stroke((c) => { c.moveTo(330, 170); c.lineTo(186, 342); }, "#f4f0ea", 12);
+    } else if (id === "twitch") {
+      inside(b, box(106, 106, 300, 300, 86), () => fill(b, 80, 80, 360, 360, "#7a3fe0", "#a970ff", { angle: 0.4 }));
+      const bubble = new Path2D("M176 160 L346 160 L346 296 L298 344 L262 344 L230 376 L230 344 L176 344 Z");
+      inside(b, bubble, () => fill(b, 160, 150, 200, 240, "#efe6ff", "#ffffff"));
+      inside(b, box(240, 210, 22, 70, 8), () => fill(b, 230, 200, 40, 90, "#7a3fe0", "#9146ff"));
+      inside(b, box(290, 210, 22, 70, 8), () => fill(b, 280, 200, 40, 90, "#7a3fe0", "#9146ff"));
     } else if (id === "discord") {
       inside(b, box(106, 106, 300, 300, 96), () => fill(b, 80, 80, 360, 360, "#4752c4", "#7984ff", { angle: 0.4 }));
       const face = new Path2D("M170 200 C210 178 302 178 342 200 C366 250 370 300 360 330 C334 348 312 352 296 352 L284 330 C268 336 244 336 228 330 L216 352 C200 352 178 348 152 330 C142 300 146 250 170 200 Z");
@@ -223,9 +230,9 @@ function paintShared() {
     }),
     ours: fishTexture(510, ["#d85a10", "#ffb02a"], ["#ffd890", "#fff4d0"], ["#c84a10", "#ff9a3a"], "#fff0c8"),
     little: fishTexture(511, ["#2a3a4a", "#7a90a4"], ["#9ab0c0", "#dce8f0"], ["#24303c", "#5a7084"], null),
-    logos: ["instagram", "tiktok", "youtube", "x", "discord", "nordvpn"].map((id, i) => logoTexture(id, 520 + i, false)),
+    logos: LINKS.map((l) => l.id).map((id, i) => logoTexture(id, 520 + i, false)),
     /** Les mêmes, avec le nom écrit dessous : ils apparaissent au survol. */
-    named: ["instagram", "tiktok", "youtube", "x", "discord", "nordvpn"].map((id, i) => logoTexture(id, 520 + i, true)),
+    named: LINKS.map((l) => l.id).map((id, i) => logoTexture(id, 520 + i, true)),
   };
 }
 

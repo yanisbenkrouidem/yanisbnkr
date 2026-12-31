@@ -45,6 +45,14 @@ export const LINKS: Link[] = [
     cta: { fr: "Regarder sur YouTube", en: "Watch on YouTube" },
   },
   {
+    id: "twitch",
+    name: "Twitch",
+    url: "https://www.twitch.tv/yanisbnkr",
+    world: { fr: "Le live du soir", en: "The evening live" },
+    line: { fr: "On y nage ensemble, en direct.", en: "We swim together, live." },
+    cta: { fr: "Me suivre sur Twitch", en: "Follow me on Twitch" },
+  },
+  {
     id: "x",
     name: "X",
     url: "https://x.com/yanisbnkr",

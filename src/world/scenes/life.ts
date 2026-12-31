@@ -39,6 +39,7 @@ const BRAND = [
   ["#feda75", "#fa7e1e", "#d62976", "#962fbf", "#4f5bd5"],
   ["#25f4ee", "#fe2c55", "#ffffff"],
   ["#ff1a1a", "#ff5a2a", "#ffd0a0"],
+  ["#9146ff", "#ffffff", "#bf94ff"],
   ["#ffffff", "#d8d8d8", "#9a9a9a"],
   ["#5865f2", "#ffffff", "#eb459e"],
   ["#4687ff", "#ffffff", "#9cc8ff"],
@@ -342,7 +343,8 @@ export function life(uniforms: Uniforms): Scene {
   group.add(shooting.mesh);
 
   // Les six logos sur l'eau, chacun avec ses rayons et son halo.
-  const spots = [0, 1, 2, 3, 4, 5].map(() => new Vector3());
+  const spots = BRAND.map(() => new Vector3());
+  const N = spots.length;
   const logos = spots.map((at, i) => {
     const rays = canvasPlane(uniforms, art.rays, 5.4, 5.4, { light: true, color: BRAND[i][0] });
     const halo = canvasPlane(uniforms, art.halo, 3.6, 3.6, { light: true });
@@ -364,13 +366,14 @@ export function life(uniforms: Uniforms): Scene {
    *  puis portés dans la scène. Une rangée trop basse se pose sur l'eau au lieu de passer dessous. */
   const portrait = (camera: PerspectiveCamera) => {
     const tan = Math.tan((camera.fov * Math.PI) / 360);
-    const rows = [0.4, 0.02, -0.36];
+    // En nid d'abeille : deux, trois, deux.
+    const rows = [0.38, 0.02, -0.34];
     const depths = [-1.4, 0.8, 3];
+    const grid = [[0, -0.42], [0, 0.42], [1, -0.64], [1, 0], [1, 0.64], [2, -0.42], [2, 0.42]];
     const cos = Math.cos(PITCH);
     const sin = Math.sin(PITCH);
     spots.forEach((v, i) => {
-      const row = Math.floor(i / 2);
-      const nx = (i % 2 ? 1 : -1) * 0.47;
+      const [row, nx] = grid[i];
       // Le rayon qui part de l'œil vers ce point de l'écran.
       const dx = nx * tan * camera.aspect;
       const dy0 = rows[row] * tan;
@@ -381,7 +384,7 @@ export function life(uniforms: Uniforms): Scene {
       v.set(camBase.x + dx * t, camBase.y + dy * t, camBase.z + dz * t);
       // Un logo occupe un peu moins d'un tiers de la largeur, sans dépasser un cinquième de la hauteur.
       const dist = t * Math.hypot(dx, dy, dz);
-      sizes[i] = (Math.min(0.3 * 2 * tan * camera.aspect, 0.17 * 2 * tan) * dist) / 1.8;
+      sizes[i] = (Math.min(0.27 * 2 * tan * camera.aspect, 0.16 * 2 * tan) * dist) / 1.8;
     });
   };
   const FROG = new Vector3();
@@ -392,7 +395,12 @@ export function life(uniforms: Uniforms): Scene {
     camBase.set(0, narrow ? 2.7 : 2.4, narrow ? 10.5 : 10);
     near.mesh.position.set(0, -0.05, narrow ? 8 : 7);
     if (narrow) portrait(camera);
-    else spots.forEach((v, i) => (v.set((i - 2.5) * 2.6, 0.8, -0.4 - (i % 2) * 0.8), (sizes[i] = 1)));
+    else {
+      // En largeur : une rangée, resserrée si l'écran est presque carré.
+      const half = 10.8 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+      const step = Math.min(2.3, (half * 1.8) / N);
+      spots.forEach((v, i) => (v.set((i - (N - 1) / 2) * step, 0.8, -0.4 - (i % 2) * 0.8), (sizes[i] = Math.min(1, step / 2.3))));
+    }
     willows[0].mesh.position.set(narrow ? -5.6 : -11.5, -0.3, narrow ? -7 : -4);
     willows[1].mesh.position.set(narrow ? 6.2 : 12.5, -0.3, narrow ? -9 : -6.5);
     willows[0].mesh.scale.setScalar(narrow ? 0.7 : 1);
@@ -578,7 +586,7 @@ export function life(uniforms: Uniforms): Scene {
         jumpT = 0;
         jumpFrom = jumpTo;
         const want = scene.focus ?? null;
-        jumpTo = want !== null && want !== jumpFrom ? want : (jumpFrom + 1 + Math.floor(Math.random() * 4)) % 6;
+        jumpTo = want !== null && want !== jumpFrom ? want : (jumpFrom + 1 + Math.floor(Math.random() * (N - 2))) % N;
         fx(pick(["fiou1", "fiou2", "fiou3"]), -24);
         // De temps en temps, un cri de joie : jamais deux fois de suite le même, jamais trop souvent.
         if (time - lastCry > 5 && Math.random() < 0.45) {

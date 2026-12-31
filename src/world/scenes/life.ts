@@ -355,21 +355,52 @@ export function life(uniforms: Uniforms): Scene {
 
   // La mise en place : écran en largeur ou en hauteur.
   let narrow = false;
+  let shape = 0;
   const camBase = new Vector3();
+  // La taille de chaque logo : en hauteur, elle suit sa distance pour qu'ils paraissent tous pareils.
+  const sizes = spots.map(() => 1);
+  const PITCH = -0.15;
+  /** Sur un écran en hauteur : les logos en deux colonnes et trois rangées, placés là où on les veut à l'écran,
+   *  puis portés dans la scène. Une rangée trop basse se pose sur l'eau au lieu de passer dessous. */
+  const portrait = (camera: PerspectiveCamera) => {
+    const tan = Math.tan((camera.fov * Math.PI) / 360);
+    const rows = [0.4, 0.02, -0.36];
+    const depths = [-1.4, 0.8, 3];
+    const cos = Math.cos(PITCH);
+    const sin = Math.sin(PITCH);
+    spots.forEach((v, i) => {
+      const row = Math.floor(i / 2);
+      const nx = (i % 2 ? 1 : -1) * 0.47;
+      // Le rayon qui part de l'œil vers ce point de l'écran.
+      const dx = nx * tan * camera.aspect;
+      const dy0 = rows[row] * tan;
+      const dy = dy0 * cos + sin;
+      const dz = dy0 * sin - cos;
+      let t = (depths[row] - camBase.z) / dz;
+      if (camBase.y + dy * t < 0.75 && dy < 0) t = (0.75 - camBase.y) / dy;
+      v.set(camBase.x + dx * t, camBase.y + dy * t, camBase.z + dz * t);
+      // Un logo occupe un peu moins d'un tiers de la largeur, sans dépasser un cinquième de la hauteur.
+      const dist = t * Math.hypot(dx, dy, dz);
+      sizes[i] = (Math.min(0.3 * 2 * tan * camera.aspect, 0.17 * 2 * tan) * dist) / 1.8;
+    });
+  };
   const FROG = new Vector3();
   const HERON = new Vector3();
-  const layout = () => {
+  const layout = (camera: PerspectiveCamera) => {
+    narrow = camera.aspect < 1;
+    shape = camera.aspect;
     camBase.set(0, narrow ? 2.7 : 2.4, narrow ? 10.5 : 10);
     near.mesh.position.set(0, -0.05, narrow ? 8 : 7);
-    spots.forEach((v, i) => (narrow ? v.set(((i % 3) - 1) * 1.85, i < 3 ? 0.8 : 2.3, i < 3 ? 0.4 : -2.2) : v.set((i - 2.5) * 2.6, 0.8, -0.4 - (i % 2) * 0.8)));
+    if (narrow) portrait(camera);
+    else spots.forEach((v, i) => (v.set((i - 2.5) * 2.6, 0.8, -0.4 - (i % 2) * 0.8), (sizes[i] = 1)));
     willows[0].mesh.position.set(narrow ? -5.6 : -11.5, -0.3, narrow ? -7 : -4);
     willows[1].mesh.position.set(narrow ? 6.2 : 12.5, -0.3, narrow ? -9 : -6.5);
     willows[0].mesh.scale.setScalar(narrow ? 0.7 : 1);
     willows[1].mesh.scale.set(narrow ? -0.7 : -1, narrow ? 0.7 : 1, 1);
-    FROG.set(narrow ? -1.1 : -4.3, 0, narrow ? 5 : 3.6);
+    FROG.set(narrow ? -0.4 : -4.3, 0, narrow ? 6.4 : 3.6);
     pads[0].mesh.position.copy(FROG).add(new Vector3(0, 0.02, 0));
     pads[1].mesh.position.set(FROG.x + 1.5, 0.02, FROG.z - 1.2);
-    pads[2].mesh.position.set(narrow ? 1.4 : 4.8, 0.02, narrow ? 4.2 : 3);
+    pads[2].mesh.position.set(narrow ? 2.2 : 4.8, 0.02, narrow ? 5.2 : 3);
     HERON.set(narrow ? 2.9 : 8.6, -0.25, narrow ? -5.5 : -3.2);
     heron.mesh.position.copy(HERON);
   };
@@ -435,21 +466,18 @@ export function life(uniforms: Uniforms): Scene {
     links: spots,
     mood,
     enter(camera: PerspectiveCamera) {
-      narrow = camera.aspect < 1;
-      layout();
+      camera.position.copy(camBase);
+      layout(camera);
       hour();
       camera.position.copy(camBase);
-      camera.rotation.set(-0.15, 0, 0, "YXZ");
+      camera.rotation.set(PITCH, 0, 0, "YXZ");
     },
     update(dt, time, beat, input, camera) {
       const scene = this as Scene & { focus?: number | null };
       clock += dt;
       const pos = hour();
       // L'écran a tourné, ou changé de forme : on range tout à nouveau.
-      if (camera.aspect < 1 !== narrow) {
-        narrow = camera.aspect < 1;
-        layout();
-      }
+      if (Math.abs(camera.aspect - shape) > 0.01) layout(camera);
       const day = 1 - night;
       sky.stars = night;
       sky.haze = 0.3 + raining * 0.6;
@@ -593,7 +621,7 @@ export function life(uniforms: Uniforms): Scene {
         l.hover = damp(l.hover, scene.focus === i ? 1 : 0, 10, dt);
         l.pop = Math.max(l.pop - dt * 2.5, 0);
         const y = l.at.y + Math.sin(time * 1.8 + i * 1.3) * 0.09 + l.pop * 0.25 + l.hover * 0.2;
-        const s = (narrow ? 0.8 : 1) * (1 + l.hover * 0.18 + l.pop * 0.12);
+        const s = sizes[i] * (1 + l.hover * 0.18 + l.pop * 0.12);
         l.pad.mesh.position.set(l.at.x, y, l.at.z);
         l.pad.mesh.scale.setScalar(s);
         l.pad.mesh.rotation.z = Math.sin(time * 1.1 + i * 2) * 0.07;
@@ -854,7 +882,7 @@ export function life(uniforms: Uniforms): Scene {
 
       // La caméra respire et suit un peu la main.
       camera.position.set(camBase.x + input.x * 0.35 + Math.sin(time * 0.2) * 0.25, camBase.y + Math.sin(time * 0.33) * 0.08, camBase.z);
-      camera.rotation.set(-0.15 + input.y * 0.02, -input.x * 0.03, Math.sin(time * 0.4) * 0.006, "YXZ");
+      camera.rotation.set(PITCH + input.y * 0.02, -input.x * 0.03, Math.sin(time * 0.4) * 0.006, "YXZ");
     },
     leave() {},
   };

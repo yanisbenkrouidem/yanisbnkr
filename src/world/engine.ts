@@ -225,14 +225,18 @@ export class Engine {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
     const radius = Math.max(80, Math.min(w, h) * 0.11);
-    const near = (v: Vector3) => {
+    const gap = (v: Vector3) => {
       const p = v.clone().project(this.camera);
-      return Math.hypot((p.x * 0.5 + 0.5) * w - x, (-p.y * 0.5 + 0.5) * h - y) < radius;
+      return Math.hypot((p.x * 0.5 + 0.5) * w - x, (-p.y * 0.5 + 0.5) * h - y);
     };
+    const near = (v: Vector3) => gap(v) < radius;
     if (this.phase === "revealed" && near(this.current.target)) return this.index;
     if (this.current.links) {
-      const i = this.current.links.findIndex(near);
-      return i < 0 ? null : i;
+      let best: number | null = null;
+      this.current.links.forEach((v, i) => {
+        if (near(v) && (best === null || gap(v) < gap(this.current.links![best]))) best = i;
+      });
+      return best;
     }
     return null;
   }

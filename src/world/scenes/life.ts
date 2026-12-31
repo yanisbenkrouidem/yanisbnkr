@@ -3,6 +3,7 @@ import { canvasPlane, canvasTexture, dab, fill, inside, line } from "../art";
 import { PAINT, type Uniforms } from "../paint";
 import { clamp, damp, type Scene } from "../scene";
 import { fx, riverArt } from "./riverArt";
+import { t } from "../../content";
 
 /**
  * La rivière vivante. Les six logos flottent sur l'eau, notre poisson doré saute de l'un à l'autre,
@@ -142,6 +143,35 @@ function paintLife() {
       });
     }),
     leaf: canvasTexture(64, 32, 711, (b) => dab(b, 32, 16, 24, 9, "#3a5a1a", "#8aaa3a")),
+    kingfisher: canvasTexture(256, 128, 712, (b) => {
+      dab(b, 120, 70, 62, 30, "#0a5a9a", "#2ab0f0");
+      dab(b, 120, 86, 48, 16, "#d8641a", "#ff9a3a", { light: [0.5, 1] });
+      dab(b, 178, 56, 26, 24, "#0a4a8a", "#2aa0e0");
+      line(b, [[196, 56], [246, 62]], 8, "#1a1a1a", "#3a3a3a");
+      dab(b, 186, 50, 4, 4, "#000000", "#101010");
+      line(b, [[64, 70], [20, 64]], 12, "#08406a", "#1a80c0");
+      line(b, [[100, 58], [150, 50]], 10, "#2ad0ff", "#8af0ff");
+    }),
+    log: canvasTexture(512, 128, 713, (b) => {
+      line(b, [[24, 76], [488, 70]], 52, "#2a1a10", "#6a4a2a");
+      line(b, [[60, 62], [440, 56]], 6, "#4a3018", "#8a6a40");
+      dab(b, 488, 70, 22, 26, "#5a3a20", "#a07a50");
+      dab(b, 488, 70, 10, 12, "#3a2414", "#6a4a2a");
+    }),
+    turtle: canvasTexture(256, 160, 714, (b) => {
+      line(b, [[60, 140], [44, 152]], 14, "#3a5a2a", "#6a8a4a");
+      line(b, [[190, 140], [206, 152]], 14, "#3a5a2a", "#6a8a4a");
+      dab(b, 214, 110, 26, 20, "#3a5a2a", "#7a9a5a");
+      dab(b, 222, 104, 4, 4, "#000000", "#101010");
+      const shell = new Path2D();
+      shell.ellipse(126, 120, 88, 58, 0, Math.PI, 0);
+      shell.closePath();
+      inside(b, shell, () => {
+        fill(b, 30, 60, 200, 70, "#2a3a1a", "#5a7a3a", { angle: -0.4 });
+        for (let i = 0; i < 7; i++) dab(b, 70 + i * 19, 96 + (i % 2) * 12, 12, 10, "#6a8a3a", "#a0b860");
+      });
+      line(b, [[40, 122], [212, 122]], 8, "#c8b070", "#e8d898");
+    }),
   };
 }
 
@@ -255,6 +285,12 @@ export function life(uniforms: Uniforms): Scene {
   const ducks = [1, 0.6, 0.55, 0.5].map(() => dim(canvasPlane(uniforms, own.duck, 1.1, 0.82, { anchor: 0.3 })));
   const flies = [0, 1].map(() => canvasPlane(uniforms, own.dragonfly, 0.5, 0.25));
   group.add(heron.mesh, ...ducks.map((d) => d.mesh), ...flies.map((f) => f.mesh));
+  const king = canvasPlane(uniforms, own.kingfisher, 0.9, 0.45);
+  king.mesh.visible = false;
+  const log = dim(canvasPlane(uniforms, own.log, 2.6, 0.66, { anchor: 0.4 }));
+  const turtle = dim(canvasPlane(uniforms, own.turtle, 0.8, 0.5, { anchor: 0 }));
+  log.mesh.visible = turtle.mesh.visible = false;
+  group.add(king.mesh, log.mesh, turtle.mesh);
   ducks.forEach((d, i) => d.mesh.scale.setScalar(i ? 0.55 : 1));
 
   // Notre poisson et ses cousins qui sautillent.
@@ -265,7 +301,7 @@ export function life(uniforms: Uniforms): Scene {
     const p = canvasPlane(uniforms, art.little, 0.9, 0.45, { fog: [14, 40] });
     p.mesh.visible = false;
     group.add(p.mesh);
-    return { p, t: -1, x0: 0, x1: 0, z: 0, h: 1, wait: 0.5 + i * 0.8 };
+    return { p, t: -1, x0: 0, x1: 0, z: 0, h: 1, dur: 0.55, delay: 0, queued: i < 0 };
   });
 
   // Les particules : gouttes, étincelles, lucioles, pollen.
@@ -303,6 +339,30 @@ export function life(uniforms: Uniforms): Scene {
       const v = speed * (0.55 + Math.random() * 0.6);
       emit(x, y, z + 0.1, Math.cos(a) * v, Math.sin(a) * v, (Math.random() - 0.5), { color: pick(colors), grav: 2.5, drag: 1.6, decay: 0.8, size: 0.7 + Math.random() * 1.2, flicker: 1 });
     }
+  };
+
+  // Les voix : chaque animal a la sienne. Elles crient de joie rarement, et on le lit de temps en temps.
+  // Que des « wouhou » (1, 5) et des éclats de rire (2, 3, 6, 7) : les « youpi » (0, 4) ne sont plus joués.
+  const VOICES = {
+    poisson: { cries: [1], says: { fr: "Le poisson doré crie de joie", en: "The golden fish shouts for joy" } },
+    grenouille: { cries: [2], says: { fr: "La grenouille rit aux éclats", en: "The frog laughs out loud" } },
+    martin: { cries: [5], says: { fr: "Le martin-pêcheur crie de joie", en: "The kingfisher shouts for joy" } },
+    canards: { cries: [3], says: { fr: "Maman cane rigole", en: "Mother duck giggles" } },
+    tortue: { cries: [6], says: { fr: "La tortue éclate de rire", en: "The turtle bursts out laughing" } },
+    heron: { cries: [7], says: { fr: "Le héron rit de sa pêche", en: "The heron laughs at his catch" } },
+  };
+  let clockNow = 0;
+  let lastCry = -99;
+  let lastWho = "";
+  const shout = (who: keyof typeof VOICES, x: number, y: number, z: number, chance = 0.4) => {
+    if (clockNow - lastCry < 16 || who === lastWho || Math.random() > chance) return;
+    lastCry = clockNow;
+    lastWho = who;
+    const v = VOICES[who];
+    const id = pick(v.cries);
+    fx(`cri${id}`, -6);
+    dispatchEvent(new CustomEvent("caption", { detail: { text: Math.random() < 0.5 ? t(v.says) : "", cry: id } }));
+    burst(x, y, z, ["#fff6c0", "#ffd070", "#ffffff"], 14, 2.6);
   };
 
   // La pluie.
@@ -411,6 +471,10 @@ export function life(uniforms: Uniforms): Scene {
     pads[2].mesh.position.set(narrow ? 2.2 : 4.8, 0.02, narrow ? 5.2 : 3);
     HERON.set(narrow ? 2.9 : 8.6, -0.25, narrow ? -5.5 : -3.2);
     heron.mesh.position.copy(HERON);
+    heronState.x = heronState.target = HERON.x;
+    frogState.x = pads[frogState.on].mesh.position.x;
+    frogState.z = pads[frogState.on].mesh.position.z;
+    turtleState.z = narrow ? -1.2 : -2.6;
   };
 
   group.visible = false;
@@ -420,21 +484,29 @@ export function life(uniforms: Uniforms): Scene {
   const asked = Number(new URLSearchParams(location.search).get("heure"));
   let clock = (Number.isFinite(asked) && asked > 0 ? asked : ARRIVAL) * SEG;
   let night = 0;
-  let landed = -1;
-  let jumpFrom = 0;
-  let jumpTo = 1;
-  let jumpT = 1.2;
   let gust = 0;
   let raining = 0;
   let rainbowT = 0;
   let thundered = false;
   let wasHolding = false;
-  let lastCry = -99;
-  let lastCryId = -1;
-  const timers = { birds: 3, song: 1, cricket: 1, croak: 2, frogJump: 14, owl: 10, bats: 2, ducks: 6, heron: 5, wind: 9, shoot: 2, mote: 0 };
-  const frogState = { mode: "sit" as "sit" | "jump" | "gone" | "back", t: 0, croak: 0 };
-  const duckState = { x: -99, dir: 1, active: false, quacked: 0 };
-  const heronState = { t: -1 };
+  const timers = { birds: 3, croak: 2, bats: 2, ducks: 6, wind: 9, shoot: 2, mote: 0, hop: 1, school: 6, king: 12, turtle: 4 };
+  // La grenouille va de nénuphar en nénuphar, plonge, gobe des mouches, saute de joie.
+  const frogState = { mode: "sit" as "sit" | "hop" | "joy" | "dive" | "gone" | "back" | "snap", t: 0, croak: 0, on: 0, to: 0, sit: 3, x: 0, z: 0, x1: 0, z1: 0 };
+  const duckState = { x: -99, dir: 1, active: false, quacked: 0, dive: -1 };
+  // Le héron marche le long de la rive, s'arrête, pêche.
+  const heronState = { t: -1, x: 0, target: 0, face: 1, walking: false, wait: 2 };
+  const kingState = { t: -1, xs: 0, z: 0, dir: 1, dived: false };
+  const turtleState = { active: false, x: 0, z: -2.6, on: true, slide: -1, slid: false };
+  // Notre poisson : un répertoire de mouvements, jamais deux fois le même d'affilée.
+  type Leg = { x0: number; z0: number; x1: number; z1: number; h: number; dur: number; spin: number; land: number };
+  const legs: Leg[] = [];
+  let leg: Leg | null = null;
+  let legT = 0;
+  let home = 0;
+  let rest = 1.2;
+  let lastMove = "";
+  let lastClick = "";
+  const swim = { from: 0, to: 0, t: -1, dur: 2.5 };
   const shootState = { t: -1 };
   const flyState = flies.map(() => ({ x: 0, y: 1, z: 0, tx: 0, ty: 1, tz: 0, wait: 0 }));
   const ray = new Vector3();
@@ -580,46 +652,102 @@ export function life(uniforms: Uniforms): Scene {
         l.p.uAlpha.value = clamp(l.life * 4);
       }
 
-      // Le poisson doré saute de logo en logo. Si on survole un logo, il y va.
-      jumpT += dt / 0.8;
-      if (jumpT >= 1.9) {
-        jumpT = 0;
-        jumpFrom = jumpTo;
-        const want = scene.focus ?? null;
-        jumpTo = want !== null && want !== jumpFrom ? want : (jumpFrom + 1 + Math.floor(Math.random() * (N - 2))) % N;
-        fx(pick(["fiou1", "fiou2", "fiou3"]), -24);
-        // De temps en temps, un cri de joie : jamais deux fois de suite le même, jamais trop souvent.
-        if (time - lastCry > 5 && Math.random() < 0.45) {
-          let cry = Math.floor(Math.random() * 8);
-          if (cry === lastCryId) cry = (cry + 1) % 8;
-          lastCryId = cry;
-          lastCry = time;
-          fx(`cri${cry}`, -6);
+      // Notre poisson doré : il choisit chaque fois un autre mouvement. Si on survole un logo, il y va.
+      clockNow = time;
+      const other = (from: number) => (from + 1 + Math.floor(Math.random() * (N - 1))) % N;
+      const hopTo = (a: number, b: number, h: number, dur: number, spin = 0) =>
+        legs.push({ x0: spots[a].x, z0: spots[a].z + 0.9, x1: spots[b].x, z1: spots[b].z + 0.9, h, dur, spin, land: b });
+      const plan = (want: number | null) => {
+        if (want !== null && want !== home) {
+          hopTo(home, want, 1.8, 0.8);
+          home = want;
+          return;
         }
+        const m = pick(["hop", "hop", "flip", "double", "skim", "swim", "rest"].filter((k) => k !== lastMove));
+        lastMove = m;
+        if (m === "hop") {
+          const to = other(home);
+          hopTo(home, to, rand(1.1, 2.4), rand(0.6, 1));
+          home = to;
+        } else if (m === "flip") {
+          hopTo(home, home, rand(2.6, 3.2), 1.15, Math.PI * 2 * (Math.random() < 0.5 ? 1 : -1));
+        } else if (m === "double") {
+          const a = other(home);
+          const b = other(a);
+          hopTo(home, a, rand(0.9, 1.4), 0.55);
+          hopTo(a, b, rand(1.5, 2.1), 0.7);
+          home = b;
+        } else if (m === "skim") {
+          // Il ricoche sur l'eau comme un galet, trois petits bonds puis un grand.
+          const to = other(home);
+          const A = spots[home];
+          const B = spots[to];
+          for (let k = 0; k < 4; k++) {
+            const f0 = k / 4;
+            const f1 = (k + 1) / 4;
+            const last = k === 3;
+            legs.push({ x0: A.x + (B.x - A.x) * f0, z0: A.z + 0.9 + (B.z - A.z) * f0, x1: A.x + (B.x - A.x) * f1, z1: A.z + 0.9 + (B.z - A.z) * f1, h: last ? 1.3 : 0.45, dur: last ? 0.6 : 0.3, spin: 0, land: last ? to : -1 });
+          }
+          home = to;
+        } else if (m === "swim") {
+          const to = other(home);
+          Object.assign(swim, { from: home, to, t: 0, dur: rand(2, 3.4) });
+          home = to;
+        } else rest = rand(3, 5);
+      };
+      if (!leg && !legs.length && swim.t < 0) {
+        rest -= dt;
+        const want = scene.focus ?? null;
+        if (rest <= 0 || (want !== null && want !== home)) {
+          rest = rand(0.5, 1.8);
+          plan(want);
+        }
+      }
+      if (!leg && legs.length) {
+        leg = legs.shift()!;
+        legT = 0;
+        fx(pick(["fiou1", "fiou2", "fiou3"]), leg.h > 1 ? -24 : -32, leg.h > 2.5 ? 0.85 : 1);
+        if (leg.spin) shout("poisson", leg.x0, 2.4, leg.z0);
       }
       let under = 1;
       let sx = 0;
       let sz = 0;
       let dir = 1;
-      const from = spots[jumpFrom];
-      const to = spots[jumpTo];
-      if (jumpT < 1) {
+      if (leg) {
         ours.mesh.visible = true;
         under = 0;
-        const y = pose(ours.mesh, from.x, from.z + 0.9, to.x, to.z + 0.9, 1.8, jumpT);
-        if (y > 0) emit(ours.mesh.position.x - 0.6 * Math.sign(to.x - from.x || 1), y, ours.mesh.position.z, 0, 0.3, 0, { size: 0.5, decay: 1.8 });
-        if (y < 0 && jumpT > 0.6 && landed !== jumpTo + Math.floor(time)) {
-          landed = jumpTo + Math.floor(time);
-          ripple(to.x, to.z + 0.9, 1.1);
-          splash(to.x, to.z + 0.9, 14, 1);
-          burst(to.x, to.y + 0.2, to.z, BRAND[jumpTo], 18, 3.6);
-          logos[jumpTo].pop = 1;
-          fx("plouf", -20, 1.1);
+        legT = Math.min(legT + dt / leg.dur, 1);
+        const y = pose(ours.mesh, leg.x0, leg.z0, leg.x1, leg.z1, leg.h, legT);
+        ours.mesh.rotation.z += leg.spin * legT;
+        if (y > 0) emit(ours.mesh.position.x, y, ours.mesh.position.z, 0, 0.3, 0, { size: 0.5, decay: 1.8 });
+        if (legT >= 1) {
+          const big = leg.land >= 0;
+          ripple(leg.x1, leg.z1, big ? 1.1 : 0.5);
+          splash(leg.x1, leg.z1, big ? 14 : 6, big ? 1 : 0.5);
+          if (big) {
+            burst(spots[leg.land].x, spots[leg.land].y + 0.2, spots[leg.land].z, BRAND[leg.land], 18, 3.6);
+            logos[leg.land].pop = 1;
+            fx("plouf", -20, 1.1);
+          } else fx("plouf", -28, 1.5);
+          leg = null;
         }
+      } else if (swim.t >= 0) {
+        // Il nage sous l'eau d'un logo à l'autre : on ne voit que son ombre dorée.
+        ours.mesh.visible = false;
+        swim.t = Math.min(swim.t + dt / swim.dur, 1);
+        const k = swim.t * swim.t * (3 - 2 * swim.t);
+        const A = spots[swim.from];
+        const B = spots[swim.to];
+        sx = A.x + (B.x - A.x) * k;
+        sz = A.z + 0.9 + (B.z - A.z) * k + Math.sin(swim.t * Math.PI * 3) * 0.3;
+        dir = B.x >= A.x ? 1 : -1;
+        if (Math.random() < dt * 4) ripple(sx, sz, 0.25);
+        if (swim.t >= 1) swim.t = -1;
       } else {
         ours.mesh.visible = false;
-        sx = to.x + Math.sin(time * 1.4) * 0.5;
-        sz = to.z + 0.9;
+        const H = spots[home];
+        sx = H.x + Math.sin(time * 1.4) * 0.5;
+        sz = H.z + 0.9;
         dir = Math.cos(time * 1.4) >= 0 ? 1 : -1;
       }
       fish.value.set(sx, sz, dir, under);
@@ -649,28 +777,53 @@ export function life(uniforms: Uniforms): Scene {
         l.rays.uAlpha.value = 0.3 + l.hover * 0.6 + l.pop * 0.5;
       });
 
-      // Les petits poissons sautillent, sur le temps fort.
+      // Les petits poissons : un seul qui saute, un banc qui fait la vague, ou un qui chasse une libellule.
+      const launch = (x0: number, x1: number, z: number, h: number, dur: number, delay: number) => {
+        const free = hops.find((p) => p.t < 0 && !p.queued);
+        if (free) Object.assign(free, { x0, x1, z, h, dur, delay, queued: true });
+      };
+      timers.hop -= dt;
+      if (timers.hop <= 0) {
+        timers.hop = rand(0.7, 2.8);
+        const fl = flyState[Math.floor(Math.random() * flyState.length)];
+        if (day > 0.5 && Math.random() < 0.25) {
+          // À la chasse : il bondit vers la libellule, qui s'échappe.
+          const d = Math.random() < 0.5 ? 1 : -1;
+          launch(fl.x - d * 0.9, fl.x + d * 0.6, fl.z, Math.max(fl.y + 0.3, 0.8), 0.6, 0);
+          fl.wait = 0.25;
+        } else {
+          const x0 = rand(narrow ? -3 : -9, narrow ? 3 : 9);
+          launch(x0, x0 + (Math.random() < 0.5 ? -1 : 1) * rand(0.8, 2.2), rand(-7.5, -2), rand(0.4, 1.4), rand(0.4, 0.75), 0);
+        }
+      }
+      timers.school -= dt;
+      if (timers.school <= 0) {
+        timers.school = rand(8, 16);
+        const d = Math.random() < 0.5 ? 1 : -1;
+        const x = rand(narrow ? -2 : -6, narrow ? 2 : 6);
+        const z = rand(-6, -2.5);
+        const h = rand(0.6, 1.1);
+        for (let k = 0; k < 4; k++) launch(x + d * k * 0.7, x + d * (k * 0.7 + 1.2), z + rand(-0.2, 0.2), h, 0.55, k * 0.13);
+      }
       for (const h of hops) {
         if (h.t < 0) {
-          h.wait -= dt;
-          if (h.wait <= 0 && (beat > 0.5 || h.wait < -1.5)) {
-            h.t = 0;
-            h.z = rand(-7.5, -2);
-            h.x0 = rand(narrow ? -3 : -9, narrow ? 3 : 9);
-            h.x1 = h.x0 + (Math.random() < 0.5 ? -1 : 1) * rand(0.9, 2);
-            h.h = rand(0.5, 1.3);
-            ripple(h.x0, h.z, 0.5);
+          if (h.queued) {
+            h.delay -= dt;
+            if (h.delay <= 0) {
+              h.queued = false;
+              h.t = 0;
+              ripple(h.x0, h.z, 0.5);
+            }
           }
           h.p.mesh.visible = false;
           continue;
         }
-        h.t = Math.min(h.t + dt / 0.55, 1);
+        h.t = Math.min(h.t + dt / h.dur, 1);
         h.p.mesh.visible = true;
         pose(h.p.mesh, h.x0, h.z, h.x1, h.z, h.h, h.t);
         h.p.uGlow.value = -night * 0.5;
         if (h.t >= 1) {
           h.t = -1;
-          h.wait = rand(0.5, 2.5);
           ripple(h.x1, h.z, 0.6);
           splash(h.x1, h.z, 5, 0.5);
           fx("plouf", -32, rand(1.4, 1.9));
@@ -681,69 +834,147 @@ export function life(uniforms: Uniforms): Scene {
       const f = frogState;
       f.t += dt;
       timers.croak -= dt;
+      const padX = (i: number) => pads[i].mesh.position.x - 0.1;
+      const padZ = (i: number) => pads[i].mesh.position.z + 0.05;
+      const arc = (x0: number, z0: number, x1: number, z1: number, h: number, k: number, y1 = 0.05) => {
+        frog.mesh.position.set(x0 + (x1 - x0) * k, 0.05 + (y1 - 0.05) * k + 4 * k * (1 - k) * h, z0 + (z1 - z0) * k);
+      };
+      frog.uAlpha.value = 1;
+      frog.mesh.rotation.z = 0;
+      frog.mesh.scale.x = 1;
       if (f.mode === "sit") {
-        frog.mesh.position.set(FROG.x - 0.1, 0.05, FROG.z + 0.05);
-        frog.mesh.rotation.z = 0;
-        frog.uAlpha.value = 1;
+        frog.mesh.position.set(padX(f.on), 0.05, padZ(f.on));
         if (timers.croak <= 0 && night > 0.15) {
           timers.croak = rand(2.5, 5);
           f.croak = 1;
-          ripple(FROG.x, FROG.z, 0.3);
+          ripple(padX(f.on), padZ(f.on), 0.3);
         }
-        timers.frogJump -= dt;
-        if (timers.frogJump <= 0) {
-          timers.frogJump = rand(16, 26);
-          f.mode = "jump";
+        if (f.t > f.sit) {
           f.t = 0;
+          f.sit = rand(2.5, 7);
+          const r = Math.random();
+          if (r < 0.45) {
+            f.mode = "hop";
+            f.to = (f.on + 1 + Math.floor(Math.random() * 2)) % 3;
+            fx(pick(["fiou1", "fiou2"]), -34, 1.5);
+          } else if (r < 0.6) {
+            f.mode = "joy";
+            shout("grenouille", padX(f.on), 1.4, padZ(f.on));
+          } else if (r < 0.8) {
+            f.mode = "dive";
+            f.x1 = padX(f.on) + (Math.random() < 0.5 ? -1 : 1) * 1.4;
+            f.z1 = padZ(f.on) - 0.5;
+          } else f.mode = "snap";
         }
-      } else if (f.mode === "jump") {
-        const j = clamp(f.t / 0.6);
-        frog.mesh.position.set(FROG.x - 0.1 + j * 1.6, 0.05 + 4 * j * (1 - j) * 0.9 - j * 0.6, FROG.z + 0.05 - j * 0.6);
-        frog.mesh.rotation.z = -j * 0.8;
-        if (j >= 1) {
+      } else if (f.mode === "hop") {
+        const k = clamp(f.t / 0.7);
+        arc(padX(f.on), padZ(f.on), padX(f.to), padZ(f.to), 1.1, k);
+        frog.mesh.rotation.z = (padX(f.to) > padX(f.on) ? -1 : 1) * Math.sin(k * Math.PI) * 0.4;
+        if (k >= 1) {
+          f.on = f.to;
+          f.mode = "sit";
+          f.t = 0;
+          ripple(padX(f.on), padZ(f.on), 0.5);
+          splash(padX(f.on), padZ(f.on), 4, 0.4);
+          fx("plouf", -30, 1.7);
+        }
+      } else if (f.mode === "joy") {
+        // Un saut de joie, avec une pirouette.
+        const k = clamp(f.t / 0.9);
+        arc(padX(f.on), padZ(f.on), padX(f.on), padZ(f.on), 1.7, k);
+        frog.mesh.rotation.z = k * Math.PI * 2;
+        if (k >= 1) {
+          f.mode = "sit";
+          f.t = 0;
+          ripple(padX(f.on), padZ(f.on), 0.6);
+        }
+      } else if (f.mode === "dive") {
+        const k = clamp(f.t / 0.6);
+        arc(padX(f.on), padZ(f.on), f.x1, f.z1, 0.9, k, -0.6);
+        frog.mesh.rotation.z = (f.x1 > padX(f.on) ? -1 : 1) * k * 0.8;
+        if (k >= 1) {
           f.mode = "gone";
           f.t = 0;
-          ripple(FROG.x + 1.5, FROG.z - 0.55, 0.9);
-          splash(FROG.x + 1.5, FROG.z - 0.55, 10, 0.7);
+          ripple(f.x1, f.z1, 0.9);
+          splash(f.x1, f.z1, 10, 0.7);
           fx("plouf", -18, 1.3);
         }
       } else if (f.mode === "gone") {
         frog.uAlpha.value = 0;
-        if (f.t > 4) {
+        if (Math.random() < dt * 2) ripple(f.x1 + rand(-0.5, 0.5), f.z1, 0.2);
+        if (f.t > 3.5) {
           f.mode = "back";
           f.t = 0;
-          ripple(FROG.x, FROG.z, 0.4);
+          f.on = Math.floor(Math.random() * 3);
+          ripple(padX(f.on), padZ(f.on), 0.5);
         }
-      } else {
-        frog.mesh.position.set(FROG.x - 0.1, 0.05, FROG.z + 0.05);
-        frog.mesh.rotation.z = 0;
+      } else if (f.mode === "back") {
+        frog.mesh.position.set(padX(f.on), 0.05, padZ(f.on));
         frog.uAlpha.value = clamp(f.t / 0.6);
         if (f.t > 0.6) f.mode = "sit";
+      } else {
+        // Elle gobe une mouche : elle s'étire, une étincelle, c'est avalé.
+        const k = clamp(f.t / 0.45);
+        frog.mesh.position.set(padX(f.on), 0.05 + Math.sin(k * Math.PI) * 0.25, padZ(f.on));
+        frog.mesh.scale.x = 1 + Math.sin(k * Math.PI) * 0.3;
+        if (f.t - dt <= 0.2 && f.t > 0.2) emit(padX(f.on), 0.9, padZ(f.on) + 0.1, 0, 0.6, 0, { color: "#fff2a0", grav: 0, decay: 2.5, size: 1.2, flicker: 1 });
+        if (k >= 1) {
+          f.mode = "sit";
+          f.t = 0;
+        }
       }
       f.croak = Math.max(f.croak - dt * 3, 0);
       throat.mesh.visible = f.mode === "sit" && f.croak > 0;
-      throat.mesh.position.set(FROG.x - 0.1, 0.26, FROG.z + 0.1);
+      throat.mesh.position.set(padX(f.on), 0.26, padZ(f.on) + 0.05);
       throat.mesh.scale.setScalar(0.6 + Math.sin(f.croak * Math.PI) * 1.2);
       frog.mesh.scale.y = 1 + Math.sin(time * 2) * 0.02;
 
-      // Le héron pêche : il plonge le bec, parfois il attrape quelque chose.
-      timers.heron -= dt;
-      if (timers.heron <= 0 && heronState.t < 0) {
-        timers.heron = rand(7, 12);
-        heronState.t = 0;
-      }
-      if (heronState.t >= 0) {
-        heronState.t += dt;
-        const t = heronState.t;
-        const lean = t < 0.35 ? t / 0.35 : t < 0.8 ? 1 : Math.max(1 - (t - 0.8) / 0.5, 0);
-        heron.mesh.rotation.z = -lean * 0.55;
-        if (t > 0.35 && t - dt <= 0.35) {
-          ripple(HERON.x + 0.9, HERON.z + 0.2, 0.6);
-          splash(HERON.x + 0.9, HERON.z + 0.2, 6, 0.5);
+      // Le héron marche le long de la rive, s'arrête, pêche ; parfois il attrape un poisson.
+      const hs = heronState;
+      let bob = 0;
+      if (hs.t >= 0) {
+        hs.t += dt;
+        const tt = hs.t;
+        const lean = tt < 0.35 ? tt / 0.35 : tt < 0.8 ? 1 : Math.max(1 - (tt - 0.8) / 0.5, 0);
+        heron.mesh.rotation.z = -hs.face * lean * 0.55;
+        if (tt > 0.35 && tt - dt <= 0.35) {
+          const bx = hs.x + hs.face * 0.9;
+          ripple(bx, HERON.z + 0.2, 0.6);
+          splash(bx, HERON.z + 0.2, 6, 0.5);
           fx("plouf", -26, 1.6);
+          if (Math.random() < 0.35) {
+            burst(bx, 1.2, HERON.z + 0.2, ["#e0f0ff", "#ffffff", "#ffd070"], 10, 2);
+            shout("heron", hs.x, 3, HERON.z);
+          }
         }
-        if (t > 1.3) heronState.t = -1;
-      } else heron.mesh.rotation.z = Math.sin(time * 0.7) * 0.02;
+        if (tt > 1.3) {
+          hs.t = -1;
+          hs.wait = rand(2, 5);
+        }
+      } else if (hs.walking) {
+        const step = Math.sign(hs.target - hs.x) * dt * 0.45;
+        hs.face = step >= 0 ? 1 : -1;
+        if (Math.abs(hs.target - hs.x) <= Math.abs(step)) {
+          hs.x = hs.target;
+          hs.walking = false;
+          hs.wait = rand(1.5, 4);
+        } else hs.x += step;
+        bob = Math.abs(Math.sin(time * 5)) * 0.06;
+        heron.mesh.rotation.z = Math.sin(time * 5) * 0.04;
+        if (Math.random() < dt * 1.5) ripple(hs.x, HERON.z + 0.1, 0.25);
+      } else {
+        heron.mesh.rotation.z = Math.sin(time * 0.7) * 0.02;
+        hs.wait -= dt;
+        if (hs.wait <= 0) {
+          if (Math.random() < 0.55) hs.t = 0;
+          else {
+            hs.walking = true;
+            hs.target = HERON.x + rand(-1, 1) * (narrow ? 1 : 2.4);
+          }
+        }
+      }
+      heron.mesh.position.set(hs.x, HERON.y + bob, HERON.z);
+      heron.mesh.scale.x = hs.face;
 
       // La famille de canards traverse la rivière.
       timers.ducks -= dt;
@@ -754,20 +985,123 @@ export function life(uniforms: Uniforms): Scene {
         duckState.quacked = 0;
       }
       if (duckState.active) {
-        duckState.x += dt * 1.1 * duckState.dir;
+        duckState.x += dt * (duckState.dive >= 0 ? 0.3 : 1.1) * duckState.dir;
+        if (duckState.dive < 0 && Math.abs(duckState.x) < (narrow ? 3 : 8) && Math.random() < dt * 0.25) {
+          duckState.dive = 0;
+          shout("canards", duckState.x, 1.2, -4.2);
+        }
+        if (duckState.dive >= 0) {
+          duckState.dive += dt / 1.6;
+          if (duckState.dive >= 1) duckState.dive = -2;
+        }
         ducks.forEach((d, i) => {
           const x = duckState.x - duckState.dir * i * (i ? 0.9 : 0) - duckState.dir * (i ? 0.6 : 0);
-          d.mesh.position.set(x, 0.02 + Math.sin(time * 3 + i) * 0.03, -4.2 - (i % 2) * 0.25);
+          d.mesh.position.set(x, 0.02 + Math.sin(time * 3 + i) * 0.03, -4.2 - (i % 2) * 0.25 + (i ? Math.sin(time * 1.3 + i * 2) * 0.18 : 0));
+          d.mesh.rotation.z = !i && duckState.dive >= 0 ? -duckState.dir * Math.sin(Math.min(duckState.dive * 1.3, 1) * Math.PI) * 1.4 : Math.sin(time * 2 + i) * 0.05;
+          if (!i && duckState.dive >= 0 && Math.random() < dt * 6) ripple(x, -4.2, 0.35);
           d.mesh.scale.x = (i ? 0.55 : 1) * duckState.dir;
           d.mesh.visible = true;
           if (Math.random() < dt * 1.5) ripple(x - duckState.dir * 0.4, -4.2, 0.3);
         });
         if (Math.abs(duckState.x) > (narrow ? 9 : 20)) {
           duckState.active = false;
+          duckState.dive = -1;
           timers.ducks = rand(18, 30);
           for (const d of ducks) d.mesh.visible = false;
         }
       } else for (const d of ducks) d.mesh.visible = false;
+
+      // Le martin-pêcheur : il arrive en flèche, plonge, ressort et repart.
+      const ks = kingState;
+      if (ks.t < 0) {
+        king.mesh.visible = false;
+        timers.king -= dt;
+        if (timers.king <= 0) {
+          timers.king = rand(16, 28);
+          if (day > 0.5 && raining < 0.3) Object.assign(ks, { t: 0, dir: Math.random() < 0.5 ? 1 : -1, xs: rand(narrow ? -2 : -5, narrow ? 2 : 5), z: rand(-3.5, 0.5), dived: false });
+        }
+      } else {
+        ks.t += dt;
+        const tt = ks.t;
+        let x = 0;
+        let y = 0;
+        let rot = 0;
+        if (tt < 1.3) {
+          const k = tt / 1.3;
+          x = ks.xs - ks.dir * 10 * (1 - k);
+          y = 3.2 + (1 - k) * 2.5;
+        } else if (tt < 1.65) {
+          const k = (tt - 1.3) / 0.35;
+          x = ks.xs;
+          y = 3.2 - k * 3.4;
+          rot = -ks.dir * 1.3;
+        } else if (tt < 2) {
+          x = ks.xs;
+          y = -1;
+          if (!ks.dived) {
+            ks.dived = true;
+            ripple(ks.xs, ks.z, 0.9);
+            splash(ks.xs, ks.z, 12, 0.9);
+            fx("plouf", -18, 1.4);
+          }
+        } else {
+          const k = (tt - 2) / 1.4;
+          x = ks.xs + ks.dir * 10 * k;
+          y = 0.2 + k * 5;
+          rot = ks.dir * 0.5 * (1 - k);
+          if (tt - dt < 2) {
+            splash(ks.xs, ks.z, 6, 0.6);
+            shout("martin", ks.xs, 1.6, ks.z);
+          }
+        }
+        king.mesh.visible = y > -0.2;
+        king.mesh.position.set(x, y, ks.z);
+        king.mesh.rotation.z = rot;
+        king.mesh.scale.set(ks.dir, rot ? 1 : 0.7 + 0.3 * Math.abs(Math.sin(time * 18)), 1);
+        king.uGlow.value = -night * 0.4;
+        if (tt > 3.4) ks.t = -1;
+      }
+
+      // La tortue se laisse porter par le courant sur son tronc ; parfois elle glisse dans l'eau.
+      const ts = turtleState;
+      if (!ts.active) {
+        log.mesh.visible = turtle.mesh.visible = false;
+        timers.turtle -= dt;
+        if (timers.turtle <= 0) Object.assign(ts, { active: true, x: narrow ? -7 : -17, on: true, slide: -1, slid: false });
+      } else {
+        ts.x += dt * 0.55;
+        const lz = ts.z;
+        log.mesh.visible = true;
+        log.mesh.position.set(ts.x, 0.02 + Math.sin(time * 1.5) * 0.03, lz);
+        log.mesh.rotation.z = Math.sin(time * 1.2) * 0.03;
+        if (Math.random() < dt * 1.2) ripple(ts.x + 1.2, lz, 0.3);
+        if (ts.on && !ts.slid && Math.abs(ts.x) < (narrow ? 1.5 : 4) && Math.random() < dt * 0.3) {
+          ts.slide = 0;
+          ts.slid = true;
+        }
+        if (ts.slide >= 0) {
+          ts.slide += dt / 0.7;
+          const k = Math.min(ts.slide, 1);
+          turtle.mesh.position.set(ts.x + 0.2 + k * 1.3, 0.2 + 4 * k * (1 - k) * 0.4 - k * 0.7, lz + 0.02);
+          turtle.mesh.rotation.z = -k * 0.9;
+          if (ts.slide >= 1) {
+            ts.slide = -1;
+            ts.on = false;
+            ripple(ts.x + 1.5, lz, 0.8);
+            splash(ts.x + 1.5, lz, 9, 0.6);
+            fx("plouf", -20, 1.2);
+            shout("tortue", ts.x + 1.5, 1.2, lz, 0.6);
+          }
+        } else if (ts.on) {
+          turtle.mesh.position.set(ts.x + 0.2, 0.2 + Math.sin(time * 1.5) * 0.03, lz + 0.02);
+          turtle.mesh.rotation.z = log.mesh.rotation.z;
+        }
+        turtle.mesh.visible = ts.on;
+        if (ts.x > (narrow ? 8 : 19)) {
+          ts.active = false;
+          timers.turtle = rand(18, 32);
+        }
+      }
 
       // Les libellules, le jour, au ras de l'eau.
       flies.forEach((fl, i) => {
@@ -880,10 +1214,37 @@ export function life(uniforms: Uniforms): Scene {
           const x = camera.position.x + ray.x * t;
           const z = camera.position.z + ray.z * t;
           ripple(x, z, 1.2);
-          splash(x, z, 16, 1);
           fx("plouf", -14, rand(0.9, 1.2));
-          const h = hops.find((h) => h.t < 0);
-          if (h) Object.assign(h, { t: 0, x0: x + 0.5, x1: x + rand(1.5, 2.5), z: z - 0.3, h: 1.2 });
+          // Chaque clic réveille autre chose : jamais deux fois la même surprise d'affilée.
+          const what = pick(["fuite", "banc", "fontaine", "bulles", "couleurs", "lucioles", "dore", "ronds"].filter((k) => k !== lastClick));
+          lastClick = what;
+          const d = Math.random() < 0.5 ? 1 : -1;
+          if (what === "fuite") {
+            splash(x, z, 16, 1);
+            launch(x, x + d * rand(1.5, 2.8), z - 0.3, rand(0.8, 1.7), rand(0.45, 0.7), 0);
+          } else if (what === "banc") {
+            // Tout un banc jaillit en étoile autour du doigt.
+            splash(x, z, 10, 0.8);
+            for (let k = 0; k < 6; k++) launch(x, x + (k % 2 ? 1 : -1) * rand(0.9, 2.6), z + rand(-0.6, 0.6), rand(0.5, 1.5), rand(0.4, 0.7), k * 0.07);
+          } else if (what === "fontaine") {
+            splash(x, z, 46, 2.3);
+            ripple(x, z, 2);
+            fx("plouf", -16, 0.7);
+          } else if (what === "bulles") {
+            for (let k = 0; k < 18; k++) emit(x + rand(-0.6, 0.6), rand(0, 0.3), z + rand(-0.3, 0.3), rand(-0.15, 0.15), rand(0.4, 1.1), 0, { color: "#d8f4ff", grav: -0.5, decay: 0.45, size: rand(0.5, 1.2), flicker: 0.5 });
+          } else if (what === "couleurs") {
+            burst(x, 0.6, z, ["#ff4a4a", "#ff9a3a", "#ffe04a", "#5ad05a", "#4aa0ff", "#8a5aff"], 26, 4);
+            fx("etincelles", -22);
+          } else if (what === "lucioles") {
+            for (let k = 0; k < 22; k++) emit(x + rand(-0.4, 0.4), 0.3, z, rand(-1.4, 1.4), rand(0.6, 1.8), rand(-0.4, 0.4), { color: pick(["#d8ff7a", "#fff2a0", "#b8ff90"]), grav: -0.15, drag: 0.8, decay: 0.35, size: rand(0.6, 1.1), flicker: 1 });
+            fx("fee", -26);
+          } else if (what === "dore") {
+            // Notre poisson doré vient faire un grand saut, parfois une pirouette.
+            legs.push({ x0: x - d * 1.3, z0: z, x1: x + d * 1.3, z1: z, h: rand(1.8, 2.8), dur: 0.85, spin: Math.random() < 0.5 ? Math.PI * 2 * d : 0, land: -1 });
+          } else {
+            for (let k = 1; k <= 4; k++) setTimeout(() => ripple(x, z, 0.6 + k * 0.4), k * 220);
+            splash(x, z, 8, 0.6);
+          }
         }
       }
       wasHolding = input.holding;

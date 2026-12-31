@@ -73,22 +73,25 @@ addEventListener("strike", (e) => engine.strike((e as CustomEvent<number>).detai
 document.addEventListener("visibilitychange", () => sound.pause(document.hidden));
 
 // Les cris de joie : la musique se pousse, et on les lit en bas de l'écran.
-// Les mots exacts de chaque cri : une case vide n'affiche rien, pour ne jamais écrire un mot faux.
-const CRIES: string[] = ["", "", "", "", "", "", "", ""];
+// La durée de chaque cri : la musique se pousse le temps qu'il passe.
 const LENGTHS = [1.46, 1.16, 2.12, 1.63, 1.2, 1.37, 2.48, 2.15];
 let hideCry = 0;
 function cry(i: number) {
   sound.duck(LENGTHS[i] ?? 1.6);
+}
+// De temps en temps, on écrit en bas qui crie de joie.
+addEventListener("caption", (e) => {
+  const { text, cry: i } = (e as CustomEvent<{ text: string; cry: number }>).detail;
+  if (!text) return;
   const line = $(".subtitle");
-  if (!CRIES[i]) return;
-  line.textContent = CRIES[i];
+  line.textContent = text;
   line.hidden = false;
   line.classList.remove("show");
   void line.offsetWidth;
   line.classList.add("show");
   clearTimeout(hideCry);
-  hideCry = window.setTimeout(() => (line.hidden = true), (LENGTHS[i] ?? 1.6) * 1000 + 700);
-}
+  hideCry = window.setTimeout(() => (line.hidden = true), (LENGTHS[i] ?? 1.6) * 1000 + 1200);
+});
 
 // Le pointeur : survoler un logo le fait grandir, cliquer l'ouvre ; cliquer sur l'eau fait des ronds.
 const input: Input = { holding: false, x: 0, y: 0, swipes: 0, turn: 0 };

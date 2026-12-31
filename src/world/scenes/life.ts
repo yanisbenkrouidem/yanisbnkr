@@ -2,6 +2,7 @@ import { BackSide, BoxGeometry, Color, DoubleSide, Group, Mesh, PlaneGeometry, S
 import { canvasPlane, canvasTexture, dab, fill, inside, line } from "../art";
 import { PAINT, type Uniforms } from "../paint";
 import { clamp, damp, type Scene } from "../scene";
+import { createFall } from "./fall";
 import { fx, riverArt } from "./riverArt";
 import { t } from "../../content";
 
@@ -393,7 +394,9 @@ export function life(uniforms: Uniforms): Scene {
   abyss.position.set(EDGE + 70.05, -60.1, -30);
   abyss.visible = false;
   abyss.frustumCulled = false;
-  group.add(curtain, mist.mesh, boat.mesh, abyss);
+  // La chute elle-même : un écran de vitesse, avec les étoiles et le vent.
+  const speed = createFall(uniforms);
+  group.add(curtain, mist.mesh, boat.mesh, abyss, speed.mesh);
   const voyage = { t: -1, start: 0, x: 0, sent: false, wake: 0, camX: 0, ready: false };
   // Pour les essais : ?voyage=2.5 fige le voyage à cet instant.
   const frozen = Number(new URLSearchParams(location.search).get("voyage")) || 0;
@@ -742,6 +745,8 @@ export function life(uniforms: Uniforms): Scene {
       edge.value = 999;
       curtain.visible = false;
       abyss.visible = false;
+      speed.mesh.visible = false;
+      speed.uK.value = 0;
       boat.mesh.visible = false;
       mist.uAlpha.value = 0;
       camera.position.copy(camBase);
@@ -1629,13 +1634,19 @@ export function life(uniforms: Uniforms): Scene {
         boat.mesh.rotation.z = roll;
         boat.uAlpha.value = clamp((by + 12) / 4);
         // La caméra : un travelling, puis la chute.
-        const fall = clamp((v - RUN + 0.15) / 1.6);
+        const fall = clamp((v - RUN + 0.15) / 2);
+        // Dès qu'on passe le bord, la vitesse prend tout l'écran.
+        const k = clamp((fall - 0.05) / 0.4);
+        speed.uK.value = k * k * (3 - 2 * k);
+        speed.mesh.visible = k > 0;
+        speed.uAspect.value = camera.aspect;
+        speed.uLook.value.set(input.x, input.y);
         const follow = Math.min(Math.max(bx + 1.2, camBase.x), EDGE - 1.5);
         voyage.camX = frozen ? (fall > 0 ? EDGE + 1.5 : follow) : damp(voyage.camX, fall > 0 ? EDGE + 1.5 : follow, fall > 0 ? 2.2 : 3, dt);
         const drop = fall * fall;
         camera.position.set(voyage.camX, camBase.y - 0.5 * clamp(v / 2) - 16 * drop, camBase.z - 3 * drop);
-        camera.rotation.set(PITCH - 0.06 * clamp(v / 2) - 1.15 * (fall * (2 - fall)), 0, Math.sin(v * 1.3) * 0.01 + fall * 0.08, "YXZ");
-        if (fall > 0.72 && !voyage.sent && !frozen) {
+        camera.rotation.set(PITCH - 0.06 * clamp(v / 2) - 1.15 * (fall * (2 - fall)), 0, Math.sin(v * 1.3) * 0.01 + fall * 0.08 + (Math.random() - 0.5) * 0.03 * speed.uK.value, "YXZ");
+        if (fall > 0.97 && !voyage.sent && !frozen) {
           voyage.sent = true;
           dispatchEvent(new Event("abime"));
         }

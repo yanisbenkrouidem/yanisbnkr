@@ -126,16 +126,14 @@ const travel = (to: number) => {
     travelling = false;
   }, 950);
 };
+// La chute : la vitesse remplit déjà l'écran, on passe dans l'espace sans coupure.
 addEventListener("abime", () => {
-  app.classList.add("noir");
-  setTimeout(() => {
-    engine.go(1);
-    app.classList.remove("voyage");
-    app.classList.add("away");
-    scene().focus = null;
-    setTimeout(() => app.classList.remove("noir"), 120);
-    travelling = false;
-  }, 480);
+  sound.play("bourrasque", { level: -6, rate: 0.55 });
+  engine.go(1);
+  app.classList.remove("voyage");
+  app.classList.add("away");
+  scene().focus = null;
+  travelling = false;
 });
 $(".secret").addEventListener("click", () => travel(1));
 if (new URLSearchParams(location.search).has("voyage")) setTimeout(() => travel(1), 300);

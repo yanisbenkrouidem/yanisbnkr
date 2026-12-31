@@ -2,6 +2,7 @@ import { Color, Group, Mesh, NormalBlending, PlaneGeometry, ShaderMaterial, Vect
 import { canvasPlane, canvasTexture, dab, fill, glow, inside, line } from "../art";
 import type { Uniforms } from "../paint";
 import { clamp, damp, type Scene } from "../scene";
+import { createFall } from "./fall";
 import { fx, riverArt } from "./riverArt";
 
 /**
@@ -579,6 +580,8 @@ export function space(uniforms: Uniforms): Scene {
   let warp = 0;
   /** L'arrivée : on tombe depuis la rivière, de haut en bas, et tout se pose. */
   let fall = 0;
+  const speed = createFall(uniforms);
+  group.add(speed.mesh);
   const test = new URLSearchParams(location.search).get("espace");
   let narrow = false;
   const camBase = new Vector3(0, 1.2, 9);
@@ -886,8 +889,14 @@ export function space(uniforms: Uniforms): Scene {
       // La caméra flotte, et tremble un peu pendant le tunnel.
       const shake = Math.sin(clamp(phase) * Math.PI) * 0.12 * (warp > 0 ? 1 : 0);
       const high = fall * fall * (3 - 2 * fall);
+      // La vitesse de la chute continue en arrivant, puis se dissipe et l'univers apparaît.
+      const k = clamp((fall - 0.4) / 0.45);
+      speed.uK.value = k * k * (3 - 2 * k);
+      speed.mesh.visible = k > 0;
+      speed.uAspect.value = camera.aspect;
+      speed.uLook.value.set(input.x, input.y);
       camera.position.set(camBase.x + input.x * 0.6 + Math.sin(time * 0.25) * 0.4 + rand(-shake, shake), camBase.y + Math.sin(time * 0.31) * 0.2 + rand(-shake, shake) + 22 * high, camBase.z + 4 * high);
-      camera.rotation.set(-0.03 + input.y * 0.03 - 1.1 * high, -input.x * 0.05, Math.sin(time * 0.3) * 0.02 + (1 - arrive) * Math.sin(time * 2) * 0.04, "YXZ");
+      camera.rotation.set(-0.03 + input.y * 0.03 - 1.1 * high, -input.x * 0.05, Math.sin(time * 0.3) * 0.02 + (1 - arrive) * Math.sin(time * 2) * 0.04 + (Math.random() - 0.5) * 0.03 * speed.uK.value, "YXZ");
     },
     leave() {},
   };

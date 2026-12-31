@@ -1611,14 +1611,11 @@ export function life(uniforms: Uniforms): Scene {
             ripple(bx - 0.6, 3.5, 0.7);
           }
         } else {
+          // Il garde sa vitesse et continue sa route sur la rivière, sans jamais tomber.
           const f = v - RUN;
-          bx = EDGE + 3 * f;
-          by = -0.18 - 10 * f * f;
-          roll = -Math.min(f * 2.4, 1.4);
-          if (f < dt) {
-            splash(EDGE, 3.5, 14, 1);
-            fx("bourrasque", -10, 0.8);
-          }
+          bx = EDGE + ((EDGE - voyage.start) * 1.5 / RUN) * f;
+          by = -0.18 + Math.sin(v * 5) * 0.05;
+          roll = Math.sin(v * 3.3) * 0.07;
         }
         boat.mesh.position.set(bx, by, 3.5);
         boat.mesh.rotation.z = roll;

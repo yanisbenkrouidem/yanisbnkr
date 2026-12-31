@@ -119,6 +119,11 @@ const travel = (to: number) => {
     travelling = false;
   }, 950);
 };
+// Le mot d'accueil s'en va de lui-même, ou dès qu'on touche au son.
+const hello = $(".hello");
+const byeHello = () => hello.remove();
+setTimeout(byeHello, 8400);
+$(".sound").addEventListener("click", byeHello);
 $(".secret").addEventListener("click", () => travel(1));
 // Pour les essais : ?espace ouvre directement la face cachée.
 if (new URLSearchParams(location.search).has("espace")) {

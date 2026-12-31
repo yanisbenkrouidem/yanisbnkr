@@ -1,4 +1,4 @@
-import { Color, Group, Vector3, type PerspectiveCamera, type ShaderMaterial } from "three";
+import { Color, Group, Mesh, NormalBlending, PlaneGeometry, ShaderMaterial, Vector2, Vector3, type PerspectiveCamera } from "three";
 import { canvasPlane, canvasTexture, dab, fill, glow, inside, line } from "../art";
 import type { Uniforms } from "../paint";
 import { clamp, damp, type Scene } from "../scene";
@@ -43,8 +43,122 @@ const planet = (seed: number, dark: string, light: string, bands: [string, strin
   });
 const d0 = (c: string) => c;
 
+/** Une nébuleuse : des nuages de couleur peints en couches de lumière. */
+const nebula = (seed: number, colors: string[]) =>
+  canvasTexture(1024, 1024, seed, (b) => {
+    for (let i = 0; i < 70; i++) {
+      const a = b.r() * Math.PI * 2;
+      const r = Math.pow(b.r(), 0.7) * 380;
+      glow(b, 512 + Math.cos(a) * r, 512 + Math.sin(a) * r * 0.7, 80 + b.r() * 220, colors[Math.floor(b.r() * colors.length)], 0.18 + b.r() * 0.22);
+    }
+    for (let i = 0; i < 26; i++) {
+      const a = b.r() * Math.PI * 2;
+      const r = b.r() * 300;
+      dab(b, 512 + Math.cos(a) * r, 512 + Math.sin(a) * r * 0.7, 30 + b.r() * 80, 10 + b.r() * 30, "#000000", colors[0], { light: [0, 0.25], dry: 0.8 });
+    }
+    for (let i = 0; i < 260; i++) glow(b, b.r() * 1024, b.r() * 1024, 2 + b.r() * 5, "#ffffff", 0.5 + b.r() * 0.5);
+  });
+
 function paintSpace() {
   return {
+    nebulaA: nebula(830, ["#ff3a8a", "#8a3aff", "#ff8a5a", "#5a2aaa"]),
+    nebulaB: nebula(831, ["#2ad0ff", "#3a6aff", "#2affc8", "#1a3a8a"]),
+    nebulaC: nebula(832, ["#ffb03a", "#ff5a3a", "#c83aff"]),
+    milky: canvasTexture(2048, 512, 833, (b) => {
+      glow(b, 1024, 256, 900, "#9ab0ff", 0.12);
+      for (let i = 0; i < 40; i++) glow(b, b.r() * 2048, 256 + (b.r() - 0.5) * 200, 60 + b.r() * 160, i % 3 ? "#c8d0ff" : "#ffd0e8", 0.08 + b.r() * 0.1);
+      for (let i = 0; i < 5000; i++) {
+        const y = 256 + (b.r() + b.r() + b.r() - 1.5) * 170;
+        b.ctx.fillStyle = `rgba(255,255,255,${0.2 + b.r() * 0.8})`;
+        b.ctx.fillRect(b.r() * 2048, y, 1 + b.r() * 2, 1 + b.r() * 2);
+      }
+      for (let i = 0; i < 30; i++) dab(b, b.r() * 2048, 256 + (b.r() - 0.5) * 60, 60 + b.r() * 120, 6 + b.r() * 14, "#000000", "#101020", { light: [0, 0.1] });
+    }),
+    galaxy: canvasTexture(1024, 1024, 834, (b) => {
+      glow(b, 512, 512, 500, "#a080ff", 0.25);
+      for (let arm = 0; arm < 3; arm++) {
+        for (let i = 0; i < 900; i++) {
+          const t = b.r() * 4.2;
+          const a = arm * ((Math.PI * 2) / 3) + t * 1.4 + (b.r() - 0.5) * 0.5;
+          const r = 30 + t * 100 + (b.r() - 0.5) * 40;
+          const x = 512 + Math.cos(a) * r;
+          const y = 512 + Math.sin(a) * r;
+          if (i % 7 === 0) glow(b, x, y, 14 + b.r() * 24, b.r() < 0.5 ? "#c8b0ff" : "#ffc8e8", 0.3);
+          b.ctx.fillStyle = `rgba(255,255,255,${0.3 + b.r() * 0.7})`;
+          b.ctx.fillRect(x, y, 1.5 + b.r() * 2, 1.5 + b.r() * 2);
+        }
+      }
+      glow(b, 512, 512, 120, "#fff0d0", 1);
+      glow(b, 512, 512, 40, "#ffffff", 1);
+    }),
+    disk: canvasTexture(1024, 1024, 835, (b) => {
+      const { ctx } = b;
+      for (let i = 0; i < 260; i++) {
+        const r = 190 + Math.pow(b.r(), 1.5) * 300;
+        const a0 = b.r() * Math.PI * 2;
+        ctx.strokeStyle = `hsla(${20 + b.r() * 30}, 100%, ${55 + b.r() * 35}%, ${0.25 + b.r() * 0.5})`;
+        ctx.lineWidth = 2 + b.r() * 6;
+        ctx.beginPath();
+        ctx.arc(512, 512, r, a0, a0 + 0.6 + b.r() * 2.4);
+        ctx.stroke();
+      }
+      glow(b, 512, 512, 260, "#ffb060", 0.6);
+    }),
+    hole: canvasTexture(512, 512, 836, (b) => {
+      glow(b, 256, 256, 250, "#ff9a3a", 0.5);
+      const { ctx } = b;
+      ctx.fillStyle = "#000000";
+      ctx.beginPath();
+      ctx.arc(256, 256, 92, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,230,190,0.95)";
+      ctx.lineWidth = 6;
+      ctx.shadowColor = "#ffb060";
+      ctx.shadowBlur = 24;
+      ctx.beginPath();
+      ctx.arc(256, 256, 96, 0, Math.PI * 2);
+      ctx.stroke();
+    }),
+    moon: canvasTexture(256, 256, 837, (b) => {
+      const disc = new Path2D();
+      disc.arc(128, 128, 100, 0, Math.PI * 2);
+      inside(b, disc, () => {
+        fill(b, 20, 20, 216, 216, "#6a6a72", "#d8d8e0", { angle: -0.6 });
+        for (let i = 0; i < 12; i++) {
+          const x = 50 + b.r() * 156;
+          const y = 50 + b.r() * 156;
+          const r = 6 + b.r() * 16;
+          dab(b, x, y, r, r, "#4a4a52", "#8a8a92");
+          dab(b, x - r * 0.25, y - r * 0.25, r * 0.6, r * 0.6, "#8a8a92", "#b8b8c0");
+        }
+      });
+    }),
+    clouds: canvasTexture(512, 512, 838, (b) => {
+      const disc = new Path2D();
+      disc.arc(256, 256, 170, 0, Math.PI * 2);
+      inside(b, disc, () => {
+        for (let i = 0; i < 16; i++) dab(b, 110 + b.r() * 290, 110 + b.r() * 290, 30 + b.r() * 70, 6 + b.r() * 12, "#d8e4f0", "#ffffff", { light: [0.6, 1] });
+      });
+    }),
+    rim: canvasTexture(512, 512, 839, ({ ctx }) => {
+      const g = ctx.createRadialGradient(256, 256, 150, 256, 256, 230);
+      g.addColorStop(0, "rgba(255,255,255,0)");
+      g.addColorStop(0.15, "rgba(255,255,255,0.9)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 512);
+    }),
+    station: canvasTexture(512, 256, 840, (b) => {
+      for (const x of [20, 330]) {
+        inside(b, (() => { const p = new Path2D(); p.rect(x, 80, 160, 96); return p; })(), () => fill(b, x, 80, 160, 96, "#0a1a4a", "#2a5aaa", { angle: Math.PI / 2 }));
+        for (let k = 1; k < 4; k++) line(b, [[x + k * 40, 82], [x + k * 40, 174]], 3, "#8aa0d0", "#c8d8ff");
+      }
+      line(b, [[180, 128], [330, 128]], 10, "#8a8a92", "#d8d8e0");
+      dab(b, 256, 128, 46, 36, "#9a9aa2", "#f0f0f8");
+      dab(b, 256, 128, 14, 14, "#ffd040", "#ffffff");
+      line(b, [[256, 92], [256, 40]], 4, "#8a8a92", "#d8d8e0");
+      dab(b, 256, 38, 10, 10, "#ff3a3a", "#ffaaaa");
+    }),
     sun: canvasTexture(512, 512, 801, (b) => {
       glow(b, 256, 256, 255, "#ffb040", 0.7);
       dab(b, 256, 256, 120, 120, "#ff8a1a", "#fff0a0");
@@ -178,12 +292,42 @@ export function space(uniforms: Uniforms): Scene {
   const group = new Group();
   const add = <T extends Plane>(p: T) => (group.add(p.mesh), p);
 
+  // Le grand fond : la voie lactée, trois nébuleuses, une galaxie spirale, un trou noir qui avale la lumière.
+  const milky = add(canvasPlane(uniforms, own.milky, 420, 105, { light: true }));
+  milky.mesh.position.set(0, 8, -150);
+  milky.mesh.rotation.z = -0.35;
+  const nebulae = [
+    { tex: own.nebulaA, at: [-50, 20, -125], size: 110, spin: 0.006 },
+    { tex: own.nebulaB, at: [60, -10, -130], size: 120, spin: -0.005 },
+    { tex: own.nebulaC, at: [20, 40, -140], size: 90, spin: 0.004 },
+  ].map((n) => {
+    const p = add(canvasPlane(uniforms, n.tex, n.size, n.size, { light: true }));
+    p.mesh.position.set(n.at[0], n.at[1], n.at[2]);
+    return { ...n, p };
+  });
+  const galaxy = add(canvasPlane(uniforms, own.galaxy, 26, 26, { light: true }));
+  galaxy.mesh.position.set(38, 22, -110);
+  const holeGroup = new Group();
+  holeGroup.position.set(42, -6, -95);
+  holeGroup.rotation.z = 0.3;
+  const diskBack = canvasPlane(uniforms, own.disk, 30, 30, { light: true });
+  const tilt = new Group();
+  tilt.scale.y = 0.28;
+  tilt.add(diskBack.mesh);
+  const hole = canvasPlane(uniforms, own.hole, 12, 12);
+  const halo = canvasPlane(uniforms, own.disk, 13, 13, { light: true });
+  holeGroup.add(tilt, halo.mesh, hole.mesh);
+  hole.mesh.position.z = 0.1;
+  group.add(holeGroup);
+
   // Le système solaire : le soleil au fond, les planètes qui tournent autour.
   const sunRays = add(canvasPlane(uniforms, art.rays, 40, 40, { light: true, color: "#ffb040" }));
+  const corona = add(canvasPlane(uniforms, art.rays, 30, 30, { light: true, color: "#ff6a20" }));
   const sun = add(canvasPlane(uniforms, own.sun, 22, 22, { light: true }));
   const SUN = new Vector3(-24, 12, -75);
   sunRays.mesh.position.copy(SUN).add(new Vector3(0, 0, -1));
   sun.mesh.position.copy(SUN);
+  corona.mesh.position.copy(SUN).add(new Vector3(0, 0, -0.5));
   const planets = [
     { tex: own.mars, size: 3, r: 16, speed: 0.22, tilt: 0.25, phase: 1 },
     { tex: own.earth, size: 4.2, r: 24, speed: 0.16, tilt: 0.2, phase: 3, land: true },
@@ -194,7 +338,11 @@ export function space(uniforms: Uniforms): Scene {
     const land = o.land ? add(canvasPlane(uniforms, own.earthLand, o.size, o.size)) : null;
     const ring = o.ring ? add(canvasPlane(uniforms, own.ring, o.size * 2.4, o.size * 0.6)) : null;
     if (ring) ring.mesh.rotation.z = 0.25;
-    return { ...o, p, land, ring };
+    const rim = add(canvasPlane(uniforms, own.rim, o.size * 1.05, o.size * 1.05, { light: true, color: o.land ? "#6ab8ff" : o.ring ? "#ffd8a0" : o.tex === own.mars ? "#ff8a5a" : "#a8f0ff" }));
+    rim.uAlpha.value = 0.5;
+    const cloud = o.land ? add(canvasPlane(uniforms, own.clouds, o.size, o.size)) : null;
+    const moonP = o.land ? add(canvasPlane(uniforms, own.moon, o.size * 0.3, o.size * 0.3)) : null;
+    return { ...o, p, land, ring, rim, cloud, moonP };
   });
   // L'orbite de chaque planète, en pointillés de lumière.
   const orbitDots = planets.flatMap((o) =>
@@ -230,6 +378,31 @@ export function space(uniforms: Uniforms): Scene {
     return Object.assign(r, { reset });
   });
 
+  // La ceinture d'astéroïdes entre la planète rouge et la géante.
+  const belt = Array.from({ length: 90 }, () => {
+    const p = add(canvasPlane(uniforms, own.rock, 1, 1));
+    const size = rand(0.25, 0.9);
+    p.mesh.scale.setScalar(size);
+    p.uGlow.value = -0.25;
+    return { p, a: rand(0, Math.PI * 2), r: rand(28, 33), y: rand(-1, 1), spin: rand(-1, 1) };
+  });
+  // La station spatiale, qui tourne lentement sur elle-même.
+  const station = add(canvasPlane(uniforms, own.station, 5, 2.5));
+  // La poussière d'étoiles, tout près, qui donne la profondeur.
+  const dust = Array.from({ length: 50 }, () => {
+    const p = add(canvasPlane(uniforms, art.drop, 0.08, 0.08, { light: true, color: "#cfe0ff" }));
+    p.mesh.position.set(rand(-8, 8), rand(-4, 6), rand(0, 7));
+    return { p, v: rand(0.1, 0.4) };
+  });
+  // Un clic dans le vide : une étoile explose, une onde de lumière s'étale.
+  const waves = [0, 1, 2].map(() => {
+    const p = add(canvasPlane(uniforms, art.ring, 4, 4, { light: true, color: "#bcd0ff" }));
+    p.mesh.visible = false;
+    return { p, t: -1 };
+  });
+  let wasHolding = false;
+  const probe = new Vector3();
+
   // Les fusées : elles décollent, traversent, laissent une traînée.
   const rockets = [0, 1].map(() => {
     const body = add(canvasPlane(uniforms, own.rocket, 0.9, 1.8));
@@ -260,15 +433,79 @@ export function space(uniforms: Uniforms): Scene {
     (uniformsOf(s.p).uColor.value as Color).set(color);
   };
 
-  // Le tunnel : des anneaux de lumière et des traits d'étoiles qui foncent vers nous.
-  const tunnel = Array.from({ length: 22 }, (_, i) => {
-    const p = add(canvasPlane(uniforms, art.ring, 14, 14, { light: true, color: "#8ab0ff" }));
-    return { p, z: -i * 6 };
-  });
-  const streaks = Array.from({ length: 70 }, () => {
-    const p = add(canvasPlane(uniforms, art.streak, 4, 0.12, { light: true, color: "#ffffff" }));
-    return { p, a: rand(0, Math.PI * 2), r: rand(1.5, 9), z: rand(-120, 0) };
-  });
+  // Le tunnel : un seul dessin sur tout l'écran. Des parois de lumière qui tournent, des traits d'étoiles qui filent,
+  // des anneaux qui passent, et au bout une lumière blanche qui grandit jusqu'à nous ouvrir l'espace.
+  const tunnelU = { uPhase: { value: 0 }, uT: { value: 0 }, uAspect: { value: 1 }, uLook: { value: new Vector2() } };
+  const tunnel = new Mesh(
+    new PlaneGeometry(2, 2),
+    new ShaderMaterial({
+      uniforms: tunnelU,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      blending: NormalBlending,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        uniform float uPhase, uT, uAspect; uniform vec2 uLook;
+        varying vec2 vUv;
+        float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+        float hash2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
+        }
+        vec3 palette(float t) { return 0.5 + 0.5 * cos(6.2831 * (t + vec3(0.62, 0.72, 0.88))); }
+        void main() {
+          float ph = uPhase;
+          // On accélère, on file, puis la lumière du bout nous avale.
+          float speed = smoothstep(0.0, 0.35, ph) * (1.0 - smoothstep(0.7, 0.95, ph) * 0.6);
+          vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
+          p += uLook * 0.08 * (1.0 - ph);
+          // Le tunnel serpente un peu.
+          p += vec2(sin(uT * 1.3), cos(uT * 1.1)) * 0.03 * speed;
+          float r = length(p);
+          float a = atan(p.y, p.x);
+          float z = 0.3 / max(r, 0.002);
+          float travel = uT * (1.0 + 9.0 * speed);
+          // Les parois : une matière de lumière qui tourne et se déforme.
+          vec2 tex = vec2(a * 3.0 / 6.2831 + uT * 0.05, z * 0.6 - travel * 0.5);
+          float n = vnoise(tex * vec2(8.0, 2.0)) * 0.6 + vnoise(tex * vec2(16.0, 5.0)) * 0.4;
+          float rings = pow(0.5 + 0.5 * sin(z * 4.0 - travel * 3.0), 6.0);
+          vec3 wall = palette(z * 0.05 + a * 0.08 + uT * 0.08) * (0.25 + n * 0.9);
+          wall += vec3(0.7, 0.85, 1.0) * rings * 0.6;
+          float depthFade = smoothstep(0.02, 0.45, r);
+          vec3 c = wall * depthFade * (0.6 + 0.4 * speed);
+          // Les traits d'étoiles : chacun sur son rayon, ils filent vers nous.
+          float bins = 140.0;
+          float u = (a / 6.2831 + 0.5) * bins;
+          float id = floor(u);
+          float lane = abs(fract(u) - 0.5) * 2.0;
+          float h = hash(id);
+          float pos = fract(h * 13.0 + travel * (0.25 + h * 0.35) * 0.4);
+          float head = 1.0 / max(r * 3.0, 0.02);
+          float streak = 0.0;
+          float along = fract(z * (0.4 + h * 0.4) - travel * (0.6 + h));
+          float line = smoothstep(0.75, 1.0, along) * smoothstep(1.0, 0.25, lane) * step(0.45, h);
+          c += vec3(0.85, 0.92, 1.0) * line * (0.4 + 1.6 * speed) * smoothstep(0.05, 0.3, r) + streak;
+          // La lumière du bout : un cœur blanc qui grandit et remplit tout à la fin.
+          float open = smoothstep(0.62, 0.92, ph);
+          float core = exp(-r * mix(9.0, 0.6, open));
+          c += vec3(1.0, 0.96, 0.9) * core * (0.6 + 2.5 * open);
+          // Un léger décalage de couleur sur les bords, comme une vraie lentille.
+          c.r += c.r * 0.15 * r; c.b += c.b * 0.2 * r;
+          c *= 1.0 - smoothstep(0.55, 1.1, r) * 0.55;
+          // On entre en fondu, on sort par la lumière.
+          float alpha = smoothstep(0.0, 0.08, ph) * (1.0 - smoothstep(0.88, 1.0, ph));
+          gl_FragColor = vec4(c, alpha);
+        }`,
+    }),
+  );
+  tunnel.frustumCulled = false;
+  tunnel.renderOrder = 999;
+  group.add(tunnel);
+  let warpT = 0;
 
   // Les deux bulles : le portfolio et LinkedIn.
   const spots = [new Vector3(-2.2, 1.4, 0), new Vector3(2.2, 1.4, 0)];
@@ -276,11 +513,14 @@ export function space(uniforms: Uniforms): Scene {
   const bubbles = (["portfolio", "linkedin"] as const).map((kind, i) => {
     const rays = add(canvasPlane(uniforms, art.rays, 5.4, 5.4, { light: true, color: COLORS[i][0] }));
     const halo = add(canvasPlane(uniforms, art.halo, 3.8, 3.8, { light: true }));
+    const orbit = add(canvasPlane(uniforms, own.ring, 5.4, 1.3));
     const pad = add(canvasPlane(uniforms, own.bubble(kind, true), 2.2, 2.2));
-    return { rays, halo, pad, hover: 0, pop: 0 };
+    const moonlet = add(canvasPlane(uniforms, art.drop, 0.5, 0.5, { light: true, color: COLORS[i][1] }));
+    return { rays, halo, pad, orbit, moonlet, hover: 0, pop: 0 };
   });
 
   let warp = 0;
+  const test = new URLSearchParams(location.search).get("espace");
   let narrow = false;
   const camBase = new Vector3(0, 1.2, 9);
   const timers = { rocket: 1.5, saucer: 9, comet: 4, ding: 3 };
@@ -296,8 +536,9 @@ export function space(uniforms: Uniforms): Scene {
     links: spots,
     mood: [2, 9, 0.3],
     enter(camera: PerspectiveCamera) {
-      // Pour les essais : ?espace=calme arrive sans le tunnel.
-      warp = new URLSearchParams(location.search).get("espace") === "calme" ? 0 : 1;
+      // Pour les essais : ?espace=calme arrive sans le tunnel, ?espace=tunnel reste dedans.
+      warp = test === "calme" ? 0 : 1;
+      warpT = 0;
       camera.position.copy(camBase);
       camera.rotation.set(0, 0, 0, "YXZ");
       fx("bourrasque", -14, 0.6);
@@ -310,28 +551,15 @@ export function space(uniforms: Uniforms): Scene {
       const size = narrow ? 0.75 : 1;
 
       // Le tunnel : on fonce, puis tout ralentit et le système solaire apparaît.
-      warp = Math.max(warp - dt / 2.4, 0);
-      const speed = warp * warp * 90;
-      const arrive = 1 - clamp(warp * 1.6);
-      tunnel.forEach((r, i) => {
-        r.z += dt * speed;
-        if (r.z > 8) r.z -= 132;
-        r.p.mesh.position.set(Math.sin(r.z * 0.05 + time) * 0.8, 1.2 + Math.cos(r.z * 0.04) * 0.6, r.z);
-        r.p.mesh.rotation.z = time * 0.6 + i;
-        (uniformsOf(r.p).uColor.value as Color).setHSL((0.6 + r.z * 0.004 + time * 0.1) % 1, 0.9, 0.65);
-        r.p.uAlpha.value = clamp(warp * 1.4) * clamp((r.z + 130) / 40);
-        r.p.mesh.visible = warp > 0.01;
-      });
-      streaks.forEach((s) => {
-        s.z += dt * speed * 1.4;
-        if (s.z > 8) s.z -= 128;
-        s.p.mesh.position.set(Math.cos(s.a) * s.r, 1.2 + Math.sin(s.a) * s.r, s.z);
-        s.p.mesh.rotation.set(0, Math.PI / 2, 0);
-        s.p.mesh.rotation.order = "YXZ";
-        s.p.mesh.scale.x = 1 + warp * 6;
-        s.p.uAlpha.value = warp;
-        s.p.mesh.visible = warp > 0.01;
-      });
+      warp = test === "tunnel" ? 0.45 : Math.max(warp - dt / 3.2, 0);
+      warpT += dt;
+      const phase = 1 - warp;
+      tunnelU.uPhase.value = phase;
+      tunnelU.uT.value = warpT;
+      tunnelU.uAspect.value = camera.aspect;
+      tunnelU.uLook.value.set(input.x, input.y);
+      tunnel.visible = warp > 0.001;
+      const arrive = clamp((phase - 0.82) / 0.18);
 
       // Le soleil respire, les planètes tournent.
       sun.mesh.scale.setScalar(1 + Math.sin(time * 1.3) * 0.03 + beat * 0.04);
@@ -354,6 +582,18 @@ export function space(uniforms: Uniforms): Scene {
           o.ring.mesh.position.set(x, y, z + 0.02);
           o.ring.uAlpha.value = arrive;
         }
+        o.rim.mesh.position.set(x, y, z - 0.01);
+        o.rim.uAlpha.value = 0.55 * arrive;
+        if (o.cloud) {
+          o.cloud.mesh.position.set(x, y, z + 0.02);
+          o.cloud.mesh.rotation.z = -time * 0.35;
+          o.cloud.uAlpha.value = 0.8 * arrive;
+        }
+        if (o.moonP) {
+          const m = time * 0.9;
+          o.moonP.mesh.position.set(x + Math.cos(m) * o.size * 0.95, y + Math.sin(m) * o.size * 0.3, z + Math.sin(m) * 2);
+          o.moonP.uAlpha.value = arrive;
+        }
       }
       for (const d of orbitDots) d.uAlpha.value = 0.22 * arrive;
       for (const s of stars) {
@@ -368,6 +608,67 @@ export function space(uniforms: Uniforms): Scene {
         r.p.uAlpha.value = arrive;
         r.p.uGlow.value = -0.2;
         if (r.p.mesh.position.x > 34) r.reset();
+      }
+
+      // Le fond respire : nébuleuses qui tournent, galaxie qui pivote, trou noir qui aspire.
+      milky.uAlpha.value = 0.8 * arrive;
+      for (const n of nebulae) {
+        n.p.mesh.rotation.z += n.spin * dt;
+        n.p.uAlpha.value = (0.55 + Math.sin(time * 0.2 + n.size) * 0.1) * arrive;
+      }
+      galaxy.mesh.rotation.z -= dt * 0.05;
+      galaxy.uAlpha.value = 0.9 * arrive;
+      diskBack.mesh.rotation.z += dt * 0.5;
+      halo.mesh.rotation.z -= dt * 0.2;
+      diskBack.uAlpha.value = arrive;
+      halo.uAlpha.value = 0.6 * arrive;
+      hole.uAlpha.value = arrive;
+      corona.mesh.rotation.z -= dt * 0.05;
+      corona.mesh.scale.setScalar(1 + Math.sin(time * 0.7) * 0.08);
+      corona.uAlpha.value = arrive * 0.5;
+
+      for (const r of belt) {
+        r.a += dt * 0.03;
+        r.p.mesh.position.set(SUN.x + Math.cos(r.a) * r.r, SUN.y + Math.sin(r.a) * r.r * 0.18 + r.y, SUN.z + Math.sin(r.a) * r.r * 0.5);
+        r.p.mesh.rotation.z += r.spin * dt;
+        r.p.uAlpha.value = arrive;
+      }
+      station.mesh.position.set((narrow ? -2.5 : -9) + Math.sin(time * 0.15) * 1.5, (narrow ? 6 : 5.5) + Math.cos(time * 0.2) * 0.4, -14);
+      station.mesh.rotation.z = time * 0.06;
+      station.uAlpha.value = arrive;
+      for (const d of dust) {
+        d.p.mesh.position.x -= dt * d.v;
+        if (d.p.mesh.position.x < -9) d.p.mesh.position.x = 9;
+        d.p.uAlpha.value = arrive * (0.4 + 0.4 * Math.sin(time * 3 + d.v * 40));
+      }
+
+      // Un clic dans le vide : une étoile explose.
+      if (input.holding && !wasHolding && arrive > 0.8) {
+        probe.set(input.x, input.y, 0.5).unproject(camera).sub(camera.position).normalize();
+        const k = (-3 - camera.position.z) / probe.z;
+        const px = camera.position.x + probe.x * k;
+        const py = camera.position.y + probe.y * k;
+        const w = waves.find((w) => w.t < 0) ?? waves[0];
+        w.t = 0;
+        w.p.mesh.position.set(px, py, -3);
+        for (let i = 0; i < 30; i++) {
+          const a = (i / 30) * Math.PI * 2;
+          const v = rand(2, 5);
+          emit(px, py, -3, Math.cos(a) * v, Math.sin(a) * v, rand(-1, 1), pick(["#ffffff", "#bcd0ff", "#ffe8c0", "#ffb0d8"]), rand(0.6, 1.4), 0.9);
+        }
+        fx("etincelles", -18, 0.7);
+      }
+      wasHolding = input.holding;
+      for (const w of waves) {
+        if (w.t < 0) continue;
+        w.t += dt / 1.2;
+        w.p.mesh.visible = true;
+        w.p.mesh.scale.setScalar(0.3 + w.t * 3);
+        w.p.uAlpha.value = 1 - w.t;
+        if (w.t >= 1) {
+          w.t = -1;
+          w.p.mesh.visible = false;
+        }
       }
 
       // Les fusées.
@@ -403,6 +704,7 @@ export function space(uniforms: Uniforms): Scene {
         k.flame.mesh.position.set(p.x - Math.cos(ang + Math.PI / 2) * 1.2, p.y - Math.sin(ang + Math.PI / 2) * 1.2, p.z);
         k.flame.mesh.rotation.z = ang + Math.PI;
         k.flame.mesh.scale.y = 0.8 + Math.random() * 0.5;
+        if (Math.random() < dt * 14) emit(k.flame.mesh.position.x, k.flame.mesh.position.y, p.z, rand(-0.2, 0.2), rand(-0.2, 0.2), 0, "#5a5a6a", rand(1.4, 2.4), 0.5);
         if (Math.random() < dt * 40) emit(k.flame.mesh.position.x, k.flame.mesh.position.y, p.z, rand(-0.3, 0.3), rand(-0.3, 0.3), 0, pick(["#ffb040", "#ff6a1a", "#fff0a0"]), rand(0.6, 1.4), 1.2);
         if (k.t >= 1) k.t = -1;
       }
@@ -466,13 +768,21 @@ export function space(uniforms: Uniforms): Scene {
         bb.rays.mesh.rotation.z += dt * (0.3 + bb.hover * 1.2) * (i ? -1 : 1);
         bb.rays.mesh.scale.setScalar(s * (0.75 + bb.hover * 0.35 + bb.pop * 0.3));
         bb.rays.uAlpha.value = (0.4 + bb.hover * 0.6) * arrive;
+        bb.orbit.mesh.position.set(at.x, y, at.z - 0.02);
+        bb.orbit.mesh.rotation.z = (i ? -0.3 : 0.3) + Math.sin(time * 0.4 + i) * 0.05;
+        bb.orbit.mesh.scale.setScalar(s);
+        bb.orbit.uAlpha.value = 0.5 * arrive;
+        const m = time * (1.2 + i * 0.3) + i * 3;
+        const front = Math.sin(m) > 0;
+        bb.moonlet.mesh.position.set(at.x + Math.cos(m) * 2.5 * s * Math.cos(bb.orbit.mesh.rotation.z), y + Math.cos(m) * 2.5 * s * Math.sin(bb.orbit.mesh.rotation.z) + Math.sin(m) * 0.55 * s, at.z + (front ? 0.3 : -0.3));
+        bb.moonlet.uAlpha.value = arrive;
         if (Math.random() < dt * 3 * arrive) {
           const a = rand(0, Math.PI * 2);
           emit(at.x + Math.cos(a) * 1.2 * s, y + Math.sin(a) * 1.2 * s, 0.2, Math.cos(a) * 0.4, Math.sin(a) * 0.4, 0, pick(COLORS[i]), rand(0.5, 1), 0.9);
         }
       });
       // À l'arrivée, les bulles éclatent de lumière.
-      if (warp > 0 && warp - dt / 2.4 <= 0.25 && warp > 0.25 - dt) bubbles.forEach((bb) => (bb.pop = 1));
+      if (warp > 0 && warp <= 0.1 && warp + dt / 3.2 > 0.1) bubbles.forEach((bb) => (bb.pop = 1));
 
       for (const s of sparks) {
         if (s.life <= 0) {
@@ -487,9 +797,9 @@ export function space(uniforms: Uniforms): Scene {
       }
 
       // La caméra flotte, et tremble un peu pendant le tunnel.
-      const shake = warp * 0.15;
+      const shake = Math.sin(clamp(phase) * Math.PI) * 0.12 * (warp > 0 ? 1 : 0);
       camera.position.set(camBase.x + input.x * 0.6 + Math.sin(time * 0.25) * 0.4 + rand(-shake, shake), camBase.y + Math.sin(time * 0.31) * 0.2 + rand(-shake, shake), camBase.z);
-      camera.rotation.set(-0.03 + input.y * 0.03, -input.x * 0.05, Math.sin(time * 0.3) * 0.02 + warp * Math.sin(time * 3) * 0.05, "YXZ");
+      camera.rotation.set(-0.03 + input.y * 0.03, -input.x * 0.05, Math.sin(time * 0.3) * 0.02 + (1 - arrive) * Math.sin(time * 2) * 0.04, "YXZ");
     },
     leave() {},
   };

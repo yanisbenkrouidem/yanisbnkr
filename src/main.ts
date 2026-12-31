@@ -1,6 +1,7 @@
 import "./style.css";
 import { Ambience, isNature } from "./ambience";
 import { HIDDEN, LINKS, t, UI } from "./content";
+import { preloadSpace } from "./world/scenes/space";
 import { DROP, Sound, type Fx } from "./sound";
 import { Engine } from "./world/engine";
 import type { Input } from "./world/scene";
@@ -18,18 +19,12 @@ app.innerHTML = `
     ${[0, 1, 2, 3, 4].map((s) => `<filter id="boil-${s}"><feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="1" seed="${s}"/><feDisplacementMap in="SourceGraphic" scale="3" xChannelSelector="R" yChannelSelector="G"/></filter>`).join("")}
   </svg>
   <nav class="sr-only" aria-label="${t(UI.justLinks)}">
-    <ul>${LINKS.map((link) => `<li><a href="${link.url}" target="_blank" rel="${link.partner ? "sponsored noopener" : "noopener"}">${link.name}${link.partner ? `, ${t(UI.partner)}` : ""}</a></li>`).join("")}</ul>
+    <ul>${[...LINKS, ...HIDDEN.map((h) => ({ ...h, partner: false }))].map((link) => `<li><a href="${link.url}" target="_blank" rel="${link.partner ? "sponsored noopener" : "noopener"}">${link.name}${link.partner ? `, ${t(UI.partner)}` : ""}</a></li>`).join("")}</ul>
   </nav>
   <p class="subtitle boil" aria-live="polite" hidden></p>
-  <button class="secret" type="button" aria-expanded="false" aria-controls="secret-card">
-    <svg class="secret-eye boil" viewBox="0 0 40 22" aria-hidden="true"><path class="lid" d="M3 11C10 2 30 2 37 11C30 20 10 20 3 11Z"/><circle class="iris" cx="20" cy="11" r="4.6"/></svg>
-    <span class="boil">${t(UI.hidden)}</span>
-  </button>
-  <div class="secret-card" id="secret-card" role="dialog" aria-label="${t(UI.hidden)}" hidden>
-    <p class="secret-title">${t(UI.hiddenTitle)}</p>
-    <ul>${HIDDEN.map((h, i) => `<li style="--i:${i}"><a href="${h.url}" target="_blank" rel="noopener"><span class="boil">${t(h.label)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5M9 5H19V15"/></svg></a></li>`).join("")}</ul>
-    <button class="secret-close" type="button" aria-label="${t(UI.close)}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4L16 16M16 4L4 16"/></svg></button>
-  </div>
+  <button class="secret boil" type="button">${t(UI.hidden)}</button>
+  <button class="back boil" type="button">${t(UI.back)}</button>
+  <p class="hello" aria-hidden="true"><svg viewBox="0 0 60 24"><path d="M56 13C42 10 26 11 8 12M16 4C12 7 9 10 6 12C9 14 13 17 16 20"/></svg><span class="boil">${t(UI.hello)}</span></p>
   <button class="sound off" type="button" aria-label="${t(UI.sound)}" aria-pressed="false">
     <svg class="boil" viewBox="0 0 20 20" aria-hidden="true">
       <g class="sound-bars">${[3, 10, 17].map((x) => `<path d="M${x} 3C${x + 0.4} 8 ${x - 0.4} 13 ${x} 17.5"/>`).join("")}</g>
@@ -44,6 +39,7 @@ const sound = new Sound();
 const ambience = new Ambience(() => sound.bus);
 
 await document.fonts.load("56px Hand").catch(() => {});
+await preloadSpace();
 const engine = new Engine($(".world"), SCENE_MAKERS);
 const scene = () => engine.current as typeof engine.current & { focus?: number | null };
 
@@ -104,22 +100,33 @@ addEventListener("caption", (e) => {
 
 // Le pointeur : survoler un logo le fait grandir, cliquer l'ouvre ; cliquer sur l'eau fait des ronds.
 const input: Input = { holding: false, x: 0, y: 0, swipes: 0, turn: 0 };
-const interactive = (e: Event) => !!(e.target as HTMLElement).closest("a, button, .secret-card");
+const interactive = (e: Event) => !!(e.target as HTMLElement).closest("a, button");
 
-// Ma face cachée : le saule s'ouvre sur le côté pro.
-const secret = $(".secret");
-const card = $(".secret-card");
-const showSecret = (open: boolean) => {
-  card.hidden = !open;
-  secret.setAttribute("aria-expanded", String(open));
-  if (open) sound.play("fee", { level: -18 });
+// Ma face cachée : le site tremble, se brouille, et un tunnel mène dans l'espace. Le bouton du retour ramène à la rivière.
+let travelling = false;
+const travel = (to: number) => {
+  if (travelling || engine.index === to) return;
+  travelling = true;
+  app.classList.add("quake");
+  sound.play("bourrasque", { level: -10, rate: 0.7 });
+  ambience.play("tonnerre", -14);
+  setTimeout(() => {
+    engine.go(to);
+    engine.strike(1);
+    app.classList.remove("quake");
+    app.classList.toggle("away", to === 1);
+    scene().focus = null;
+    travelling = false;
+  }, 950);
 };
-secret.addEventListener("click", () => showSecret(card.hidden));
-$(".secret-close").addEventListener("click", () => showSecret(false));
-addEventListener("keydown", (e) => e.key === "Escape" && showSecret(false));
-app.addEventListener("pointerdown", (e) => {
-  if (!card.hidden && !(e.target as HTMLElement).closest(".secret-card, .secret")) showSecret(false);
-});
+$(".secret").addEventListener("click", () => travel(1));
+// Pour les essais : ?espace ouvre directement la face cachée.
+if (new URLSearchParams(location.search).has("espace")) {
+  engine.go(1);
+  app.classList.add("away");
+}
+$(".back").addEventListener("click", () => travel(0));
+addEventListener("keydown", (e) => e.key === "Escape" && travel(0));
 app.addEventListener("pointerdown", (e) => {
   if (interactive(e)) return;
   if (engine.linkAt(e.clientX, e.clientY) !== null) return;
@@ -132,7 +139,7 @@ app.addEventListener("click", (e) => {
   if (hit === null) return;
   sound.play("etincelles", { level: -16 });
   const a = document.createElement("a");
-  a.href = LINKS[hit].url;
+  a.href = engine.index === 1 ? HIDDEN[hit].url : LINKS[hit].url;
   a.target = "_blank";
   a.rel = "noopener";
   a.click();

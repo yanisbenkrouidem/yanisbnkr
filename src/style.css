@@ -86,25 +86,33 @@ html, body { margin: 0; height: 100%; background: var(--night); overflow: hidden
 .sound.awake::before { animation: wake 1s ease-out; }
 @keyframes wake { from { opacity: 0.9; scale: 0.6; border-width: 4px; } to { opacity: 0; scale: 2.6; border-width: 1px; } }
 
-/* Ma face cachée : un œil qui cligne dans le saule, en haut à droite. */
-.secret { position: absolute; z-index: 3; right: 0.6rem; top: calc(0.75rem + var(--top)); display: flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.6rem; font-size: 1.05em; letter-spacing: 0.04em; filter: drop-shadow(0 0 8px #000c); animation: fade 1.2s backwards, peek 5s ease-in-out infinite; transition: opacity 0.25s ease-out; }
-.secret:hover { opacity: 0.8; }
-.secret-eye { width: 2rem; overflow: visible; }
-.secret-eye .lid { fill: var(--cream); stroke: currentColor; stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: blink 4.5s ease-in-out infinite; }
-.secret-eye .iris { fill: #2a1a14; transform-box: fill-box; transform-origin: center; animation: blink 4.5s ease-in-out infinite, look 9s ease-in-out infinite; }
-@keyframes blink { 0%, 92%, 100% { scale: 1 1; } 95% { scale: 1 0.08; } }
-@keyframes look { 0%, 40% { translate: 0 0; } 50%, 70% { translate: -5px 1px; } 80% { translate: 4px 0; } }
-@keyframes peek { 0%, 100% { rotate: 0deg; } 50% { rotate: -2.5deg; } }
-.secret-card { position: absolute; z-index: 4; right: 0.8rem; top: calc(3.6rem + var(--top)); width: min(17rem, calc(100vw - 1.6rem)); padding: 1.1rem 1.2rem 1rem; color: #2a1a14; background: radial-gradient(120% 90% at 20% 10%, #fffaf0, #f1e2c8); border-radius: 22px 18px 24px 16px; box-shadow: 0 18px 50px #000a, 0 0 0 2px #2a1a1422 inset; rotate: -1.5deg; transform-origin: 90% 0; animation: unfold 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); user-select: text; }
-@keyframes unfold { from { opacity: 0; scale: 0.6; rotate: 6deg; } }
-.secret-title { margin: 0 2rem 0.7rem 0; font-size: 0.9em; opacity: 0.65; }
-.secret-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
-.secret-card li { animation: rise 0.45s calc(0.15s + var(--i) * 0.09s) var(--quart) backwards; }
-#app .secret-card a { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.55rem 0.7rem; font-size: 1.35em; border-radius: 12px; transition: background 0.2s; }
-#app .secret-card a:hover { background: #2a1a1412; }
-.secret-card a svg, .secret-close svg { width: 1.1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transition: translate 0.25s var(--quart); }
-.secret-card a:hover svg { translate: 3px -3px; }
-#app .secret-close { position: absolute; right: 0.6rem; top: 0.6rem; padding: 0.4rem; }
+/* Ma face cachée : écrit à la main dans le saule, en haut à droite. Dans l'espace, le retour prend sa place. */
+.secret, .back { position: absolute; z-index: 3; right: 0.6rem; top: calc(0.75rem + var(--top)); padding: 0.6rem 0.7rem; font-size: 1.05em; letter-spacing: 0.04em; filter: drop-shadow(0 0 8px #000c); transition: opacity 0.25s ease-out; }
+.secret { animation: boil 1s linear infinite, fade 1.2s backwards; }
+.secret:hover, .back:hover { opacity: 0.75; }
+.back { display: none; }
+#app.away .back { display: block; animation: boil 1s linear infinite, fade 1s 1.2s backwards; }
+#app.away .secret, #app.away .hello { display: none; }
+
+/* Le départ : tout tremble et se brouille, puis le tunnel. */
+#app.quake .world { animation: quake 0.95s ease-in forwards; }
+@keyframes quake {
+  0% { translate: 0 0; filter: blur(0); }
+  10% { translate: -6px 3px; }
+  20% { translate: 7px -4px; }
+  30% { translate: -9px -2px; filter: blur(2px); }
+  45% { translate: 10px 5px; }
+  60% { translate: -12px -6px; filter: blur(6px); }
+  75% { translate: 12px 4px; scale: 1.04; }
+  100% { translate: 0 0; filter: blur(16px) brightness(1.8); scale: 1.12; }
+}
+#app.quake .secret, #app.quake .back, #app.quake .sound { animation: quake 0.95s ease-in forwards; }
+
+/* Le petit mot d'accueil, à côté du son : il arrive en fondu, puis s'en va. */
+.hello { position: absolute; z-index: 3; left: 4.2rem; top: calc(2.5rem + var(--top)); margin: 0; display: flex; align-items: center; gap: 0.5rem; pointer-events: none; filter: drop-shadow(0 0 8px #000c); opacity: 0; translate: 0 -50%; animation: hello 7s 1.2s ease-in-out forwards; white-space: nowrap; }
+.hello svg { width: 2.4rem; height: 1rem; overflow: visible; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; animation: nudge 2.2s ease-in-out infinite; }
+@keyframes hello { 0% { opacity: 0; translate: 12px -50%; } 12% { opacity: 1; translate: 0 -50%; } 82% { opacity: 1; translate: 0 -50%; } 100% { opacity: 0; translate: 0 -50%; } }
+@keyframes nudge { 50% { translate: -5px 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .secret, .secret-eye .lid, .secret-eye .iris, .secret-card, .secret-card li { animation: none !important; }
+  #app.quake .world, .hello svg { animation: none !important; }
 }

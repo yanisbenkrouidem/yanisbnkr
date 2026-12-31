@@ -380,14 +380,16 @@ export function life(uniforms: Uniforms): Scene {
   };
 
   // Les voix : chaque animal a la sienne. Elles crient de joie rarement, et on le lit de temps en temps.
-  // Que des « wouhou » (1, 5) et des éclats de rire (2, 3, 6, 7) : les « youpi » (0, 4) ne sont plus joués.
+  // Que des « wouhou » (0, 1, 5) et des éclats de rire (2, 3, 6). Le « youpi » (7) et le long cri (4) ne sont plus joués.
+  const WOUHOU = { fr: "Wouhouuu !", en: "Woohooo!" };
+  const AHAH = { fr: "Ahahahah !", en: "Hahahaha!" };
   const VOICES = {
-    poisson: { cries: [1], says: { fr: "Le poisson doré crie de joie", en: "The golden fish shouts for joy" } },
-    grenouille: { cries: [2], says: { fr: "La grenouille rit aux éclats", en: "The frog laughs out loud" } },
-    martin: { cries: [5], says: { fr: "Le martin-pêcheur crie de joie", en: "The kingfisher shouts for joy" } },
-    canards: { cries: [3], says: { fr: "Maman cane rigole", en: "Mother duck giggles" } },
-    tortue: { cries: [6], says: { fr: "La tortue éclate de rire", en: "The turtle bursts out laughing" } },
-    heron: { cries: [7], says: { fr: "Le héron rit de sa pêche", en: "The heron laughs at his catch" } },
+    poisson: { cries: [0], says: WOUHOU },
+    grenouille: { cries: [2], says: AHAH },
+    martin: { cries: [1], says: WOUHOU },
+    canards: { cries: [3], says: AHAH },
+    tortue: { cries: [6], says: AHAH },
+    heron: { cries: [5], says: WOUHOU },
   };
   let clockNow = 0;
   let lastCry = -99;
@@ -399,7 +401,7 @@ export function life(uniforms: Uniforms): Scene {
     const v = VOICES[who];
     const id = pick(v.cries);
     fx(`cri${id}`, -6);
-    dispatchEvent(new CustomEvent("caption", { detail: { text: Math.random() < 0.5 ? t(v.says) : "", cry: id } }));
+    dispatchEvent(new CustomEvent("caption", { detail: { text: t(v.says), cry: id } }));
     burst(x, y, z, ["#fff6c0", "#ffd070", "#ffffff"], 14, 2.6);
   };
 
@@ -1399,7 +1401,7 @@ export function life(uniforms: Uniforms): Scene {
           ripple(x, z, 1.2);
           fx("plouf", -14, rand(0.9, 1.2));
           // Chaque clic réveille autre chose : jamais deux fois la même surprise d'affilée.
-          const what = pick(["fuite", "banc", "fontaine", "bulles", "couleurs", "lucioles", "dore", "ronds"].filter((k) => k !== lastClick));
+          const what = pick(["fuite", "banc", "fontaine", "bulles", "dore", "ronds"].filter((k) => k !== lastClick));
           lastClick = what;
           const d = Math.random() < 0.5 ? 1 : -1;
           if (what === "fuite") {

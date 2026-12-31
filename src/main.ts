@@ -95,13 +95,20 @@ const input: Input = { holding: false, x: 0, y: 0, swipes: 0, turn: 0 };
 const interactive = (e: Event) => !!(e.target as HTMLElement).closest("a, button");
 app.addEventListener("pointerdown", (e) => {
   if (interactive(e)) return;
-  const hit = engine.linkAt(e.clientX, e.clientY);
-  if (hit !== null) {
-    sound.play("etincelles", { level: -16 });
-    window.open(LINKS[hit].url, "_blank", "noopener");
-    return;
-  }
+  if (engine.linkAt(e.clientX, e.clientY) !== null) return;
   input.holding = true;
+});
+// Le lien s'ouvre au clic, pas à l'appui : sur téléphone, le navigateur n'ouvre un onglet que sur un vrai clic.
+app.addEventListener("click", (e) => {
+  if (interactive(e)) return;
+  const hit = engine.linkAt(e.clientX, e.clientY);
+  if (hit === null) return;
+  sound.play("etincelles", { level: -16 });
+  const a = document.createElement("a");
+  a.href = LINKS[hit].url;
+  a.target = "_blank";
+  a.rel = "noopener";
+  a.click();
 });
 addEventListener("pointermove", (e) => {
   input.x = (e.clientX / innerWidth) * 2 - 1;
